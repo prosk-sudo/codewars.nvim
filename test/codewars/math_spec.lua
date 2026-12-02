@@ -112,6 +112,9 @@ describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function(
 
     it("counts backtick runs on the span's own line, and only balanced ones before it", function()
         assert.equals("a ` stray\n`x²`", markdown.from_html("a ` stray\n``$ x^2 $``"))
+        assert.equals(
+            "a ` stray ``$ x $``\n`y²`",
+            markdown.from_html("a ` stray ``$ x $``\n``$ y^2 $``"))
         assert.equals("`a` and `x²` and `y²`", markdown.from_html("`a` and ``$ x^2 $`` and ```$ y^2 $```"))
         assert.equals(
             "`a` `x²` `y` ```b``` ````z````",
