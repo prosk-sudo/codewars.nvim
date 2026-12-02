@@ -240,6 +240,29 @@ local function looks_like_math(latex)
     return latex:match("[%a\\^_]") ~= nil
 end
 
+-- Backtick runs a span may use. The pattern's frontiers reject a longer run.
+local SPAN_RUNS = { "```", "``" }
+
+--- Turn math in a ``$…$`` or ```$…$``` span into a code span. A body that is not
+--- math or fails to convert leaves the span as written.
+---@param text string
+---@param keep fun(s: string): string
+---@return string
+local function render_run_spans(text, keep)
+    for _, run in ipairs(SPAN_RUNS) do
+        text = text:gsub("%f[`]" .. run .. "%$([^`$\n]*)%$" .. run .. "%f[^`]", function(body)
+            local first = body:find("[^ \t]")
+            if not first then return nil end
+            -- Anchored trim; `[ \t]+$` would rescan every blank run.
+            body = body:sub(first):match("^(.*[^ \t])")
+            if not looks_like_math(body) then return nil end
+            local ok, converted = pcall(convert, body)
+            if ok then return keep("`" .. converted .. "`") end
+        end)
+    end
+    return text
+end
+
 --- Replace every math region in `text` with its rendering, handing each
 --- result (and every non-math code fence / span) to `keep` so later markdown
 --- passes cannot touch them.
@@ -247,6 +270,9 @@ end
 ---@param keep fun(s: string): string
 ---@return string
 function M.render(text, keep)
+    -- Before the fences: the fence pattern is not anchored to a line start and
+    -- would take a ```$…$``` span for the opening of a block.
+    text = render_run_spans(text, keep)
     -- Fences first: a ```math fence is math, any other fence is code and
     -- must hide its `$` from the passes below.
     text = text:gsub("```(%w*)[ \t]*\n(.-)```", function(lang, body)

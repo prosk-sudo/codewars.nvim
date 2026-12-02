@@ -60,3 +60,105 @@ describe("markdown.from_html math", function()
         assert.equals("`x²`", markdown.from_html("`$x^2$`"))
     end)
 end)
+
+-- Math in a run of two or three backticks. The expected values for the
+-- inputs that must not change are what the code before the pre-pass gave.
+describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function()
+    local uv = vim.uv or vim.loop
+
+    it("renders the Twins description, not the rest of it as raw code", function()
+        local src = table.concat({
+            "The aging factor of Jack is:",
+            "",
+            "```$ \\alpha = {\\sqrt {1-v^{2}/c^{2}}} $```",
+            "",
+            "Where `$v$` is the velocity and `$c$` is the speed of light.",
+            "",
+            "So while the time passed on Earth for Jill is ```$t$```, the time passed for Jack is  ```$ \\alpha ⋅ t $```",
+        }, "\n")
+        assert.equals(table.concat({
+            "The aging factor of Jack is:",
+            "",
+            "`α = √(1-v²/c²)`",
+            "",
+            "Where `v` is the velocity and `c` is the speed of light.",
+            "",
+            "So while the time passed on Earth for Jill is `t`, the time passed for Jack is  `α ⋅ t`",
+        }, "\n"), markdown.from_html(src))
+    end)
+
+    it("turns a double- or triple-backtick span into one code span", function()
+        assert.equals("`x²`", markdown.from_html("``$ x^2 $``"))
+        assert.equals("`t`", markdown.from_html("```$t$```"))
+        assert.equals("`v`", markdown.from_html("`$v$`"))
+        assert.equals("see `x²` and `y²`.", markdown.from_html("see ``$x^2$`` and ```$y^2$```."))
+    end)
+
+    it("keeps a fence after a converted span as code", function()
+        assert.equals("`x`\n```sh\necho $y$\n```", markdown.from_html("``$x$``\n```sh\necho $y$\n```"))
+    end)
+
+    it("applies the price guard to the trimmed body", function()
+        assert.equals("`5 and`", markdown.from_html("``$5 and $``"))
+    end)
+
+    it("leaves a run that is part of a longer run, or unequal at its ends", function()
+        assert.equals("````x````", markdown.from_html("````$x$````"))
+        assert.equals("````x```", markdown.from_html("````$x$```"))
+        assert.equals("```x````", markdown.from_html("```$x$````"))
+        assert.equals("``x```", markdown.from_html("``$x$```"))
+        assert.equals("```x``", markdown.from_html("```$x$``"))
+    end)
+
+    it("leaves fences, code spans and prices as before", function()
+        assert.equals("```sh\necho $x$\n```", markdown.from_html("```sh\necho $x$\n```"))
+        assert.equals("\n```\nn² ≤ m\n```\n", markdown.from_html("```math\nn^2 \\le m\n```"))
+        assert.equals("  ```\n  echo $x$\n  ```", markdown.from_html("  ```\n  echo $x$\n  ```"))
+        assert.equals("`$HOME`", markdown.from_html("`$HOME`"))
+        assert.equals("costs $5 and $10", markdown.from_html("costs $5 and $10"))
+    end)
+
+    it("leaves a span that is not math, or has a newline, `$` or backtick in the body", function()
+        assert.equals("``$5$``", markdown.from_html("``$5$``"))
+        assert.equals("```$ $```", markdown.from_html("```$ $```"))
+        assert.equals("``$x\ny$``", markdown.from_html("``$x\ny$``"))
+        assert.equals("```a`b$``", markdown.from_html("``$a$b$``"))
+        assert.equals("``x` y", markdown.from_html("``$x$` y"))
+    end)
+
+    it("falls back to the original text when the body cannot be converted", function()
+        -- A byte that is not UTF-8 makes the converter raise. The leading space
+        -- keeps the single-backtick path from touching the span as well.
+        local src = "``$ x\255y $``"
+        local ok, out = pcall(markdown.from_html, src)
+        assert.is_true(ok, tostring(out))
+        assert.equals(src, out)
+    end)
+
+    it("costs time linear in the length of a span, closed or not", function()
+        local function best_ms(src)
+            local best = math.huge
+            for _ = 1, 3 do
+                collectgarbage()
+                local started = uv.hrtime()
+                markdown.from_html(src)
+                best = math.min(best, (uv.hrtime() - started) / 1e6)
+            end
+            return best
+        end
+        for _, shape in ipairs({
+            function(n) return ("``$ a"):rep(n) end,
+            function(n) return ("```$ a"):rep(n) end,
+            function(n) return "``$" .. ("a "):rep(n) end,
+            function(n) return ("``$"):rep(n) .. " text" end,
+            -- A closed span whose body is mostly blanks, for the trim.
+            function(n) return "``$a" .. (" "):rep(n) .. "b$``" end,
+            function(n) return "``$" .. (" "):rep(n) .. "$``" end,
+        }) do
+            local small, large = best_ms(shape(20000)), best_ms(shape(40000))
+            -- Linear is 2, quadratic 4; the floor keeps timer noise out of the ratio.
+            assert.is_true(large < 3 * math.max(small, 2),
+                ("20000 took %.1f ms but 40000 took %.1f ms"):format(small, large))
+        end
+    end)
+end)
