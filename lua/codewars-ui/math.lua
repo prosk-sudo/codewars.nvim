@@ -240,26 +240,53 @@ local function looks_like_math(latex)
     return latex:match("[%a\\^_]") ~= nil
 end
 
--- One pass over the original text, so no span sees another's output. The
--- backreference ties the closer to the opener's run; the frontiers reject a longer run.
-local RUN_SPAN = "%f[`](```?)%$([^`$\r\n]*)%$%1%f[^`]"
+-- One pass over the original text, so no span sees another's output. Captures:
+-- start, run, body, end. `%2` ties the closer to the opener's run; the frontiers
+-- reject a longer run.
+local RUN_SPAN = "()%f[`](```?)%$([^`$\r\n]*)%$%2%f[^`]()"
+-- A longer body is skipped: nested `\sqrt` makes `convert` quadratic.
+local MAX_BODY = 1024
 
---- Turn math in a ``$…$`` or ```$…$``` span into a code span. A body that is not
---- math or fails to convert leaves the span as written.
+--- Returns `has_open_run(start, finish)`: true when an odd number of backtick
+--- runs of one length (4 means four or more) come before `start` on its line,
+--- so a span there may sit inside a code span. Calls go in text order; a span's
+--- own two runs cancel, so `finish` is where the next scan resumes.
+---@param text string
+---@return fun(start: integer, finish: integer): boolean
+local function new_open_run_check(text)
+    local odd, scanned = {}, 1
+    return function(start, finish)
+        local before = text:sub(scanned, start - 1)
+        scanned = finish
+        local line_end = 0
+        for newline in before:gmatch("()\n") do line_end = newline end
+        if line_end > 0 then odd = {} end
+        for run in before:sub(line_end + 1):gmatch("`+") do
+            local size = math.min(#run, 4)
+            odd[size] = not odd[size]
+        end
+        return (odd[1] or odd[2] or odd[3] or odd[4]) == true
+    end
+end
+
+--- Turn math in a ``$…$`` or ```$…$``` span into a code span. A span that may
+--- sit in a code span, has a body that is not math, is over `MAX_BODY` or
+--- fails to convert is left as written.
 ---@param text string
 ---@param keep fun(s: string): string
 ---@return string
 local function render_run_spans(text, keep)
-    text = text:gsub(RUN_SPAN, function(_, body)
+    local has_open_run = new_open_run_check(text)
+    return (text:gsub(RUN_SPAN, function(start, _, body, finish)
+        if has_open_run(start, finish) then return nil end
         local first = body:find("[^ \t]")
         if not first then return nil end
         -- Anchored trim; `[ \t]+$` would rescan every blank run.
         body = body:sub(first):match("^(.*[^ \t])")
-        if not looks_like_math(body) then return nil end
+        if #body > MAX_BODY or not looks_like_math(body) then return nil end
         local ok, converted = pcall(convert, body)
         if ok then return keep("`" .. converted .. "`") end
-    end)
-    return text
+    end))
 end
 
 --- Replace every math region in `text` with its rendering, handing each

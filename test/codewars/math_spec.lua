@@ -94,10 +94,28 @@ describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function(
         assert.equals("see `x²` and `y²`.", markdown.from_html("see ``$x^2$`` and ```$y^2$```."))
     end)
 
-    it("converts an inner span and leaves the outer span it sits in as written", function()
-        assert.equals("``$ a `x` b $``", markdown.from_html("``$ a ```$x$``` b $``"))
-        assert.equals("``$ a `x` b $`` and `y`", markdown.from_html("``$ a ```$x$``` b $`` and ``$ y $``"))
+    it("leaves a span inside another span as the code before the pre-pass did", function()
+        assert.equals("``$ a ```x``` b $``", markdown.from_html("``$ a ```$x$``` b $``"))
         assert.equals("``$ a `x` b $``", markdown.from_html("``$ a `$x$` b $``"))
+        -- The span after the outer one is on its own again.
+        assert.equals("``$ a ```x``` b $`` and `y`", markdown.from_html("``$ a ```$x$``` b $`` and ``$ y $``"))
+    end)
+
+    it("leaves a span that sits in an unclosed or enclosing code span", function()
+        assert.equals("`$a ``$ x $`` b$`", markdown.from_html("`$a ``$ x $`` b$`"))
+        assert.equals("`example ``$ x $`` here`", markdown.from_html("`example ``$ x $`` here`"))
+        assert.equals("``a ```x``` b``", markdown.from_html("``a ```$x$``` b``"))
+        assert.equals("``` x ```$ y $``` `", markdown.from_html("``` x ```$ y $``` `"))
+        assert.equals("a ` stray and ``$ x^2 $``", markdown.from_html("a ` stray and ``$ x^2 $``"))
+        assert.equals("a ` stray and ``x²``", markdown.from_html("a ` stray and ``$x^2$``"))
+    end)
+
+    it("counts backtick runs on the span's own line, and only balanced ones before it", function()
+        assert.equals("a ` stray\n`x²`", markdown.from_html("a ` stray\n``$ x^2 $``"))
+        assert.equals("`a` and `x²` and `y²`", markdown.from_html("`a` and ``$ x^2 $`` and ```$ y^2 $```"))
+        assert.equals(
+            "`a` `x²` `y` ```b``` ````z````",
+            markdown.from_html("`a` ```$ x^2 $``` ``$ y $`` ```b``` ````$z$````"))
     end)
 
     it("leaves a span with a carriage return in the body as before", function()
@@ -147,17 +165,41 @@ describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function(
         assert.equals(src, out)
     end)
 
-    it("costs time linear in the length of a span, closed or not", function()
-        local function best_ms(src)
-            local best = math.huge
-            for _ = 1, 3 do
-                collectgarbage()
-                local started = uv.hrtime()
-                markdown.from_html(src)
-                best = math.min(best, (uv.hrtime() - started) / 1e6)
-            end
-            return best
+    -- A formula of 1024 bytes or less converts; a longer one is left as written.
+    local function flat(bytes) return ("x^2+"):rep(bytes / 4) end
+
+    it("converts a flat formula up to the size cap", function()
+        for _, bytes in ipairs({ 1000, 1024 }) do
+            assert.equals("`" .. ("x²+"):rep(bytes / 4) .. "`", markdown.from_html("``$ " .. flat(bytes) .. " $``"))
         end
+    end)
+
+    it("leaves a body past the size cap as written", function()
+        local src = "``$ " .. flat(1024) .. "x $``"
+        assert.equals(src, markdown.from_html(src))
+        local nested = "``$ " .. ("\\sqrt{"):rep(800) .. "x" .. ("}"):rep(800) .. " $``"
+        assert.equals(nested, markdown.from_html(nested))
+    end)
+
+    local function best_ms(src)
+        local best = math.huge
+        for _ = 1, 3 do
+            collectgarbage()
+            local started = uv.hrtime()
+            markdown.from_html(src)
+            best = math.min(best, (uv.hrtime() - started) / 1e6)
+        end
+        return best
+    end
+
+    -- Linear is 2, quadratic 4; the floor keeps timer noise out of the ratio.
+    local function assert_doubles_in_time(shape, small_n, large_n)
+        local small, large = best_ms(shape(small_n)), best_ms(shape(large_n))
+        assert.is_true(large < 3 * math.max(small, 2),
+            ("%d took %.1f ms but %d took %.1f ms"):format(small_n, small, large_n, large))
+    end
+
+    it("costs time linear in the length of a span, closed or not", function()
         for _, shape in ipairs({
             function(n) return ("``$ a"):rep(n) end,
             function(n) return ("```$ a"):rep(n) end,
@@ -167,10 +209,18 @@ describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function(
             function(n) return "``$a" .. (" "):rep(n) .. "b$``" end,
             function(n) return "``$" .. (" "):rep(n) .. "$``" end,
         }) do
-            local small, large = best_ms(shape(20000)), best_ms(shape(40000))
-            -- Linear is 2, quadratic 4; the floor keeps timer noise out of the ratio.
-            assert.is_true(large < 3 * math.max(small, 2),
-                ("20000 took %.1f ms but 40000 took %.1f ms"):format(small, large))
+            assert_doubles_in_time(shape, 20000, 40000)
         end
+    end)
+
+    it("costs time linear in the number of spans on one line", function()
+        assert_doubles_in_time(function(n) return ("``$ x $`` "):rep(n) end, 5000, 10000)
+        assert_doubles_in_time(function(n) return ("` ``$ x $`` "):rep(n) end, 5000, 10000)
+    end)
+
+    it("does not stall on a deeply nested \\sqrt in a padded span", function()
+        assert_doubles_in_time(function(n)
+            return "``$ " .. ("\\sqrt{"):rep(n) .. "x" .. ("}"):rep(n) .. " $``"
+        end, 400, 800)
     end)
 end)
