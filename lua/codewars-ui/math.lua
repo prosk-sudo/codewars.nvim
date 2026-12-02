@@ -240,8 +240,9 @@ local function looks_like_math(latex)
     return latex:match("[%a\\^_]") ~= nil
 end
 
--- Backtick runs a span may use. The pattern's frontiers reject a longer run.
-local SPAN_RUNS = { "```", "``" }
+-- One pass over the original text, so no span sees another's output. The
+-- backreference ties the closer to the opener's run; the frontiers reject a longer run.
+local RUN_SPAN = "%f[`](```?)%$([^`$\r\n]*)%$%1%f[^`]"
 
 --- Turn math in a ``$…$`` or ```$…$``` span into a code span. A body that is not
 --- math or fails to convert leaves the span as written.
@@ -249,17 +250,15 @@ local SPAN_RUNS = { "```", "``" }
 ---@param keep fun(s: string): string
 ---@return string
 local function render_run_spans(text, keep)
-    for _, run in ipairs(SPAN_RUNS) do
-        text = text:gsub("%f[`]" .. run .. "%$([^`$\n]*)%$" .. run .. "%f[^`]", function(body)
-            local first = body:find("[^ \t]")
-            if not first then return nil end
-            -- Anchored trim; `[ \t]+$` would rescan every blank run.
-            body = body:sub(first):match("^(.*[^ \t])")
-            if not looks_like_math(body) then return nil end
-            local ok, converted = pcall(convert, body)
-            if ok then return keep("`" .. converted .. "`") end
-        end)
-    end
+    text = text:gsub(RUN_SPAN, function(_, body)
+        local first = body:find("[^ \t]")
+        if not first then return nil end
+        -- Anchored trim; `[ \t]+$` would rescan every blank run.
+        body = body:sub(first):match("^(.*[^ \t])")
+        if not looks_like_math(body) then return nil end
+        local ok, converted = pcall(convert, body)
+        if ok then return keep("`" .. converted .. "`") end
+    end)
     return text
 end
 

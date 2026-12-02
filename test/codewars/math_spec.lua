@@ -94,6 +94,18 @@ describe("markdown.from_html math in ``$…$`` and ```$…$``` spans", function(
         assert.equals("see `x²` and `y²`.", markdown.from_html("see ``$x^2$`` and ```$y^2$```."))
     end)
 
+    it("converts an inner span and leaves the outer span it sits in as written", function()
+        assert.equals("``$ a `x` b $``", markdown.from_html("``$ a ```$x$``` b $``"))
+        assert.equals("``$ a `x` b $`` and `y`", markdown.from_html("``$ a ```$x$``` b $`` and ``$ y $``"))
+        assert.equals("``$ a `x` b $``", markdown.from_html("``$ a `$x$` b $``"))
+    end)
+
+    it("leaves a span with a carriage return in the body as before", function()
+        assert.equals("``$ x\ry $``", markdown.from_html("``$ x\ry $``"))
+        assert.equals("```$ x\ry $```", markdown.from_html("```$ x\ry $```"))
+        assert.equals("``x\ry``", markdown.from_html("``$x\ry$``"))
+    end)
+
     it("keeps a fence after a converted span as code", function()
         assert.equals("`x`\n```sh\necho $y$\n```", markdown.from_html("``$x$``\n```sh\necho $y$\n```"))
     end)
