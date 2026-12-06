@@ -210,4 +210,34 @@ describe("Kata and :CW unfinished", function()
         save(kata)
         assert.is_nil(listed(file), "a template toggle made an untouched kata look started")
     end)
+
+    it("lists a kata storage.path filed in a folder, and opens that file when picked", function()
+        n = n + 1
+        local slug = "unfinished-kata-" .. n
+        cfg.user.storage = { path = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end }
+        local kata = Kata:new(slug, "python")
+        kata.setup_code = STUB
+        kata:create_buffer()
+        local file = "python/" .. slug .. ".py"
+        assert.are.equal(file, kata._file_name)
+
+        vim.api.nvim_buf_set_lines(kata.bufnr, 0, -1, false, { "def f(x):", "    return x" })
+        save(kata)
+        local entry = listed(file)
+        assert.is_not_nil(entry, "a file in a folder was not listed")
+        assert.are.equal(slug, entry.key)
+        pcall(vim.cmd, "silent! tabclose!")
+
+        local picked = Kata:new(entry.key, entry.lang, { file = entry.file })
+        assert.is_nil(picked:_unsafe_name())
+        picked.setup_code = STUB
+        picked:create_buffer()
+        assert.are.equal(file, picked._file_name)
+
+        assert.is_not_nil(Kata:new(slug, "python", { file = "other/" .. slug .. ".py" }):_unsafe_name(),
+            "a folder path storage.path does not give was let through")
+        cfg.user.storage = nil
+        assert.is_not_nil(Kata:new(slug, "python", { file = file }):_unsafe_name(),
+            "a folder path was let through with no storage.path")
+    end)
 end)

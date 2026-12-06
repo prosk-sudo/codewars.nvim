@@ -4,6 +4,7 @@
 local config = require("codewars.config")
 local cache_utils = require("codewars.cache.utils")
 local backup = require("codewars.cache.backup")
+local safe_name = require("codewars.safe_name")
 
 local M = {}
 
@@ -61,10 +62,12 @@ end
 ---@field prints string[] fingerprints of the starters that count as untouched
 ---@field name string? the kata's name when last opened (the catalogue lacks some kata)
 ---@field rank_id integer? its rank, likewise
+---@field slug string? the kata's slug, for a file whose name does not give it (storage.path)
 
 ---@class cw.KataInfo
 ---@field name string?
 ---@field rank_id integer?
+---@field slug string?
 
 ---@return table<string, cw.SeededRecord> by solution file name
 local function load()
@@ -83,7 +86,7 @@ local function save(data)
     cache_utils.write_json(record_path(), data)
 end
 
---- `rec` with `info`'s name and rank, keeping its own where `info` has none.
+--- `rec` with `info`'s name, rank and slug, keeping its own where `info` has none.
 ---@param rec cw.SeededRecord
 ---@param info cw.KataInfo?
 ---@return cw.SeededRecord
@@ -93,6 +96,7 @@ local function with_info(rec, info)
         prints = rec.prints,
         name = info.name or rec.name,
         rank_id = info.rank_id or rec.rank_id,
+        slug = info.slug or rec.slug,
     }
 end
 
@@ -103,7 +107,8 @@ end
 function M.seeded(file_name, text, info)
     local data = load()
     local old = data[file_name] or {}
-    data[file_name] = with_info({ prints = { M.fingerprint(text) }, name = old.name, rank_id = old.rank_id }, info)
+    data[file_name] = with_info(
+        { prints = { M.fingerprint(text) }, name = old.name, rank_id = old.rank_id, slug = old.slug }, info)
     save(data)
 end
 
@@ -120,7 +125,7 @@ function M.reseeded(file_name, text, info)
     if not vim.tbl_contains(prints, fresh) then
         prints = vim.list_extend(vim.list_slice(prints), { fresh })
     end
-    data[file_name] = with_info({ prints = prints, name = old.name, rank_id = old.rank_id }, info)
+    data[file_name] = with_info({ prints = prints, name = old.name, rank_id = old.rank_id, slug = old.slug }, info)
     save(data)
 end
 
@@ -155,6 +160,7 @@ function M.retemplated(file_name, before, after)
         prints = vim.list_extend(vim.list_slice(rec.prints, 1, #rec.prints), { M.fingerprint(after) }),
         name = rec.name,
         rank_id = rec.rank_id,
+        slug = rec.slug,
     })
     save(data)
 end
@@ -196,7 +202,7 @@ end
 ---@class cw.UnfinishedEntry
 ---@field key string the kata's slug, or its id for files named that way
 ---@field lang string language slug
----@field file string file name in storage.home
+---@field file string file name in storage.home, or its path there when storage.path put it in a folder
 ---@field mtime integer last changed, in seconds since the epoch
 ---@field mtime_nsec integer nanoseconds past `mtime`, to order saves within a second
 ---@field checked boolean false when nothing was on record to check it against
@@ -216,28 +222,48 @@ function M.list(completed)
     local record = load()
 
     local entries = {}
+    --- Lists the file at `name` under home unless its kata is done in `lang` or it holds its starter.
+    local function consider(name, kind, key, lang)
+        if done[key .. "|" .. lang] then return end
+        local path = home .. "/" .. name
+        local is_solution, stat = solution_file(path, kind)
+        if not is_solution then return end
+        local rec = record[name]
+        local text = rec and read(path)
+        if text and holds_starter(rec.prints, text) then return end
+        entries[#entries + 1] = {
+            key = key,
+            lang = lang,
+            file = name,
+            mtime = stat and stat.mtime.sec or 0,
+            mtime_nsec = stat and stat.mtime.nsec or 0,
+            checked = rec ~= nil,
+            name = rec and rec.name,
+            rank_id = rec and rec.rank_id,
+        }
+    end
+
+    --- The slug on record for `name`, which beats one read off a name storage.path chose.
+    local function recorded_slug(name)
+        local rec = record[name]
+        return type(rec) == "table" and safe_name.is_slug(rec.slug) and rec.slug or nil
+    end
+
     for name, kind in vim.fs.dir(home) do
         local key, ext = name:match("^(.+)%.([^.]+)$")
         -- A cache backup (.seeded.json.bak) lies among the solutions; it is never one of them.
         local lang = ext and not backup.is_backup(name) and lang_of[ext]
-        local path = home .. "/" .. name
-        local is_solution, stat
-        if lang and not done[key .. "|" .. lang] then is_solution, stat = solution_file(path, kind) end
-        if is_solution then
-            local rec = record[name]
-            local text = rec and read(path)
-            if not (text and holds_starter(rec.prints, text)) then
-                entries[#entries + 1] = {
-                    key = key,
-                    lang = lang,
-                    file = name,
-                    mtime = stat and stat.mtime.sec or 0,
-                    mtime_nsec = stat and stat.mtime.nsec or 0,
-                    checked = rec ~= nil,
-                    name = rec and rec.name,
-                    rank_id = rec and rec.rank_id,
-                }
-            end
+        if lang then consider(name, kind, recorded_slug(name) or key, lang) end
+    end
+
+    -- A file storage.path put in a folder is known only from the record, so home is never walked.
+    for name in pairs(record) do
+        local ext = name:match("%.([A-Za-z0-9]+)$")
+        local lang = ext and lang_of[ext]
+        local slug = recorded_slug(name)
+        if lang and slug and name:find("/", 1, true) and safe_name.is_rel_path(name) then
+            local stat = vim.loop.fs_lstat(home .. "/" .. name)
+            if stat then consider(name, stat.type, slug, lang) end
         end
     end
 

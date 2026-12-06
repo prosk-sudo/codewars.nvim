@@ -4,6 +4,13 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+### Added
+- `storage.path`: a function that decides where each solution file goes,
+  given the kata's language, slug and extension, as a path inside
+  `storage.home`. Use it to file solutions into per-language folders of a
+  repository. Unset, files stay `<slug>.<ext>` flat in `storage.home`.
+  `:CW unfinished` lists such a file by the slug now kept in `.seeded.json`.
+
 ### Fixed
 - A request that Codewars answers with a redirect no longer fails with
   "E5560: Vimscript function "tempname" must not be called in a fast event
