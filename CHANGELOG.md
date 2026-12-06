@@ -4,6 +4,12 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+### Security
+- The session cookie and the runner token no longer appear on curl's command
+  line, where any user on the same machine could read them with `ps`. They
+  are passed in a private temporary file (`-H @file`), which needs curl
+  7.55.0 or newer.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

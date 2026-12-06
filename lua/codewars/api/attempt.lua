@@ -72,22 +72,32 @@ function attempt.run(token, code, language, fixture, test_framework, solution_id
     local hdr = vim.fn.tempname()
     local page = require("codewars.api.page")
 
+    -- In a file, not on the command line: the token is a credential. See api.header_file.
+    local header_args, drop_headers, header_err = require("codewars.api.header_file").args({
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = "Bearer " .. token,
+        ["User-Agent"] = "Mozilla/5.0 (compatible; codewars.nvim)",
+    })
+
     local function cleanup()
         pcall(os.remove, tmp)
         pcall(os.remove, hdr)
+        drop_headers()
     end
 
-    local job = page.spawn({
+    if not header_args then
+        cleanup()
+        return cb(nil, { msg = "Could not reach the runner: " .. tostring(header_err), curl = true })
+    end
+
+    local job = page.spawn(vim.list_extend({
         "curl", "-s",
         "-X", "POST",
         run_url,
-        "-H", "Content-Type: application/json",
-        "-H", "Authorization: Bearer " .. token,
-        "-H", "User-Agent: Mozilla/5.0 (compatible; codewars.nvim)",
         "-d", "@" .. tmp,
         "-D", hdr,
         "--max-time", "30",
-    }, {
+    }, header_args), {
         stdout_buffered = true,
         stderr_buffered = true,
         on_stdout = function(_, data)

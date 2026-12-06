@@ -195,9 +195,19 @@ function utils.curl(method, params)
         return { exit = e.exit or 1, status = 0, headers = {}, body = "", stderr = e.stderr }
     end
 
+    -- The headers carry the session cookie, so curl reads them from a file
+    -- rather than its command line (see api.header_file). plenary only knows
+    -- how to pass headers as arguments, hence `raw`.
+    local header_args, drop_headers, header_err = require("codewars.api.header_file").args(params.headers)
+    params.headers = nil
+    if header_args and #header_args > 0 then
+        params.raw = vim.list_extend(vim.list_extend({}, params.raw or {}), header_args)
+    end
+
     if params.callback then
         local cb = vim.schedule_wrap(params.callback)
         params.callback = function(out, _)
+            drop_headers()
             local res, err = utils.handle_res(out)
 
             if should_retry(err) then
@@ -222,6 +232,9 @@ function utils.curl(method, params)
         -- plenary's Job:new raises ("Executable not found") BEFORE the job
         -- runs, so on_error never sees a missing curl; route that through
         -- the same callback rather than letting it propagate into the UI.
+        if not header_args then
+            return params.callback(failed_out({ exit = 1, stderr = header_err }))
+        end
         local ok, spawn_err = pcall(curl[method], url, params)
         if not ok then
             params.callback(failed_out({ exit = 127, stderr = tostring(spawn_err) }))
@@ -229,8 +242,14 @@ function utils.curl(method, params)
     else
         local failure
         params.on_error = function(e) failure = e end
-        local ok, out = pcall(curl[method], url, params)
-        if not ok then failure = { exit = 127, stderr = tostring(out) } end
+        local ok, out
+        if header_args then
+            ok, out = pcall(curl[method], url, params)
+            if not ok then failure = { exit = 127, stderr = tostring(out) } end
+        else
+            failure = { exit = 1, stderr = header_err }
+        end
+        drop_headers()
         if failure then out = failed_out(failure) end
         local res, err = utils.handle_res(out)
 

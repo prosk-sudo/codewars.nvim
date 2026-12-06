@@ -146,10 +146,10 @@ page.MAX_429_RETRIES = 2
 ---@param attempt integer? 429 retries already made (internal)
 function page.fetch(url, cb, attempt)
     attempt = attempt or 0
-    local header_args = {}
-    for k, v in pairs(headers_mod.get()) do
-        table.insert(header_args, "-H")
-        table.insert(header_args, k .. ": " .. v)
+    -- In a file, not on the command line: see api.header_file.
+    local header_args, drop_headers, header_err = require("codewars.api.header_file").args(headers_mod.get())
+    if not header_args then
+        return cb(nil, { msg = ("Could not fetch %s: %s"):format(url, header_err), curl = true })
     end
 
     local tmp = vim.fn.tempname()
@@ -173,6 +173,7 @@ function page.fetch(url, cb, attempt)
             local body, dump = slurp(tmp), slurp(hdr)
             pcall(os.remove, tmp)
             pcall(os.remove, hdr)
+            drop_headers()
 
             if exit_code ~= 0 then
                 return cb(nil, { msg = "Failed to fetch " .. url .. " (curl error)", curl = true })
@@ -198,6 +199,7 @@ function page.fetch(url, cb, attempt)
     if not job then
         pcall(os.remove, tmp)
         pcall(os.remove, hdr)
+        drop_headers()
         cb(nil, { msg = "Could not start curl to fetch " .. url .. ". Is curl installed?", curl = true })
     end
 end
