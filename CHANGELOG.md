@@ -5,6 +5,12 @@ All notable changes to codewars.nvim are documented here.
 ## [Unreleased]
 
 ### Added
+- `theme` overrides accept `link = "Group"` to take a group's color from your
+  colorscheme, from #35: `theme = { codewars_breadcrumb = { link = "Comment" } }`.
+  A link on its own replaces the default for that group instead of being
+  merged into it. With style keys alongside, `{ link = "Title", bold = true }`
+  gives that group's foreground color plus the styles, since a link cannot
+  carry styles. The default colors are unchanged.
 - The kata list keeps itself current without rebuilding. Once a day, in the
   background, it reads Codewars' "Newest" listing and merges in kata that
   are new or whose name, rank or languages changed, stopping at the first
@@ -39,6 +45,10 @@ All notable changes to codewars.nvim are documented here.
   or `"select"` to choose; unset, telescope is used when it is installed.
 
 ### Changed
+- The dashboard's Exit is now `q` instead of `qa`, matching `q` in every
+  popup. `qa` made Neovim wait `timeoutlen` after `q`; pausing longer than
+  that ran the built-in `q`, so the `a` started recording a macro instead
+  of exiting.
 - `:CW submit` right after a passing `:CW attempt` now waits for Codewars to
   register the attempt and then submits on its own, instead of refusing with
   "Still registering your last attempt — try :CW submit again in a moment".
@@ -50,7 +60,13 @@ All notable changes to codewars.nvim are documented here.
 - `:CW recent` (also Menu > Katas > Reopen Last Kata, `r`) takes you straight
   back into the kata you opened last, in the language you last used; one that
   is still open in a tab is brought forward. Opens are recorded locally (last
-  50, per kata and language).
+  50, per kata and language). `:CW recent <lang>` reopens it in another
+  language instead, without changing your default language.
+- `theme` overrides now ignore the `default` and `force` keys, with a warning
+  naming the group. They used to be passed on to Neovim, where `default` kept
+  whatever definition a group already had, so an override could silently not
+  apply, and a link to such a group could show another color than the group
+  itself. An override now always applies.
 
 ### Changed
 - `:CW completed` lists your most recently completed kata first. A new
@@ -66,6 +82,22 @@ All notable changes to codewars.nvim are documented here.
   That request still runs, but in the background, and only to confirm the
   cached identity, refresh your auto-detected language and notice an expired
   session.
+
+### Security
+- The saved session cookie is now readable and writable only by you (0600).
+  It is written to a new private file and renamed into place, so a failed
+  save never leaves a readable copy behind or destroys the session you had.
+  An older world-readable cookie is replaced the next time you sign in; run
+  `chmod 600 ~/.cache/nvim/codewars/cookie` to fix yours right away.
+- The unsaved-draft stash refuses any id that is not a Codewars id (24 hex
+  characters) or a new kumite draft's `local-<digits>` id, so a malformed
+  server reply can no longer make a dirty close write outside the cache
+  directory. When a stash is refused, every buffer (code, fixture, kata
+  panes) is kept as a rescued buffer that `:write` really saves and that
+  Vim will not drop without `:bd!`.
+- `:CW open` refuses a kata whose slug holds anything but letters, digits,
+  `-` and `_`, on every platform, and its fallback for Neovim older than 0.10
+  passes the URL as an argument instead of through the shell.
 
 ### Fixed
 - Math written in a ```` ``$…$`` ```` or ```` ```$…$``` ```` code span now renders, instead of the rest of the description being shown as raw code.
@@ -85,6 +117,25 @@ All notable changes to codewars.nvim are documented here.
   and `c` says when the comments do not fit. Resizing the terminal while the
   popup is open lays it out again for the new size instead of leaving it
   where it was, keeping your solution, cursor and focused pane (#29).
+- `:colorscheme` no longer wipes the codewars colors, from #35. Switching
+  colorscheme clears every highlight group, and the plugin only set its own
+  once at startup, so the header, ranks and language icons lost their colors
+  until you restarted Neovim. They are now set again after every colorscheme
+  change, with your `theme` overrides applied.
+- After `:CW kumite unpublish` or `:CW kumite convert` turns a published
+  kumite back into a draft, `i`/`a`/`o` and `q` work again instead of still
+  warning that it is read-only. Your own buffer-local mappings of those keys
+  are left alone.
+- Signing in as a different account while `:CW focus` or `:CW focus skip` is
+  fetching no longer lets that fetch carry on under the new account (it could
+  pop the new account's queue) or become the remembered focus.
+- The kata editor now locks while an unpublish or delete is in flight, as it
+  already did for a save or publish, so a save can no longer cross an
+  unpublish and leave the editor showing Published for a kata that is a
+  draft. Other open editors of the same kata get the result too; after a
+  delete they stay open, read-only and marked Deleted, so unsaved text is
+  not lost. An editor that finishes opening after the reply arrives still
+  shows the state it loaded with until you reopen it.
 - Kata names in the list no longer show HTML codes: `Python&#39;s` now reads
   `Python's`, `&amp;` reads `&`. A list cached before this keeps the old
   names until its next full rebuild; the daily check corrects the ones it
