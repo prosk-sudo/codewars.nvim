@@ -100,6 +100,7 @@ All notable changes to codewars.nvim are documented here.
   passes the URL as an argument instead of through the shell.
 
 ### Fixed
+- Math written in a ```` ``$…$`` ```` or ```` ```$…$``` ```` code span now renders, instead of the rest of the description being shown as raw code.
 - A kata description with one tag nested inside another of the same name,
   such as a blockquote in a blockquote, no longer leaves broken markup behind.
   The converter ended the outer tag at the first closing tag it met; it now
