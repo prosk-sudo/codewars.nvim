@@ -19,6 +19,9 @@ All notable changes to codewars.nvim are documented here.
   with an error. curl's `[]`/`{}` URL patterns are turned off (`-g`).
 - With `debug = true`, logged responses no longer show session cookies
   (`Set-Cookie`), CSRF tokens or runner tokens; they read `[hidden]`.
+- Modelines in solution files are no longer read. A solution file starts as
+  code from the kata's author, and a modeline in it could change your editor
+  options. If you use modelines in your own solutions, set `modeline = true`.
 
 ## [0.4.0] - 2026-12-06
 

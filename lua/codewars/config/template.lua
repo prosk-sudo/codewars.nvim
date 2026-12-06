@@ -87,6 +87,12 @@ local M = {
     ---@type boolean
     debug = false,
 
+    ---@type boolean
+    --- Whether Neovim reads modelines (`# vim: set ...`) in a solution file.
+    --- Off by default: the file starts as code written by the kata's author,
+    --- and a modeline there would change your editor's options.
+    modeline = false,
+
     cache = {
         update_interval = 60 * 60 * 24 * 30, ---@type integer 30 days: problem list is refreshed in the background after this
         check_interval = 60 * 60 * 24, ---@type integer 1 day: new and changed kata are merged into the problem list in the background after this

@@ -43,6 +43,7 @@ local checkout); an install never goes stale *and* silently changes on its own.
 | `lang` | `string` | `"python"` | Default language for training. Auto-detected from Codewars if empty. Use `:CW lang default <lang>` to persist across restarts. |
 | `logging` | `boolean` | `true` | Show notification messages. |
 | `debug` | `boolean` | `false` | Enable debug logging (verbose). |
+| `modeline` | `boolean` | `false` | Let Neovim read modelines (`# vim: set ...`) in solution files. Off by default because a solution file starts as code written by the kata's author, and a modeline in it would change your editor options. Set to `true` if you put modelines in your own solutions. |
 
 ## Storage
 

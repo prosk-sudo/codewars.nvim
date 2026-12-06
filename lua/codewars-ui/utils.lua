@@ -50,6 +50,28 @@ function utils.set_code_buffer(bufnr, lang, opts)
     end
 end
 
+--- Run `load`, which reads a solution file into a buffer, with modelines off
+--- unless the `modeline` option allows them. The file starts as code from the
+--- kata's author, and a modeline in it sets options in the user's editor.
+--- The buffer made inside takes 'modeline' from the global value, so a later
+--- `:edit` of it does not read them either; the global value is put back.
+---@generic T
+---@param load fun(): T
+---@return T
+function utils.without_modeline(load)
+    if require("codewars.config").user.modeline then
+        return load()
+    end
+    local was = vim.go.modeline
+    vim.go.modeline = false
+    local ok, result = pcall(load)
+    vim.go.modeline = was
+    if not ok then
+        error(result, 0)
+    end
+    return result
+end
+
 function utils.win_set_opts(winid, options)
     if not vim.api.nvim_win_is_valid(winid) then
         return

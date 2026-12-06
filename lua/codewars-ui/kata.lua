@@ -224,7 +224,9 @@ function Kata:create_buffer()
 
     -- Escaped: a storage.home with a space or a Vim metacharacter would
     -- otherwise open the wrong file, not the one just written.
-    vim.cmd("$tabe " .. vim.fn.fnameescape(path))
+    ui_utils.without_modeline(function()
+        vim.cmd("$tabe " .. vim.fn.fnameescape(path))
+    end)
     self.bufnr = vim.api.nvim_get_current_buf()
     self.winid = vim.api.nvim_get_current_win()
     ui_utils.win_set_winfixbuf(self.winid)
@@ -746,9 +748,11 @@ Kata.change_lang = vim.schedule_wrap(function(self, new_lang)
                 self:_open_file()
 
                 local path = self.file:absolute()
-                self.bufnr = vim.fn.bufadd(path)
-                assert(self.bufnr ~= 0, "Failed to create buffer " .. path)
-                vim.fn.bufload(self.bufnr)
+                ui_utils.without_modeline(function()
+                    self.bufnr = vim.fn.bufadd(path)
+                    assert(self.bufnr ~= 0, "Failed to create buffer " .. path)
+                    vim.fn.bufload(self.bufnr)
+                end)
 
                 vim.api.nvim_set_option_value("buflisted", false, { buf = prev_bufnr })
                 -- Remembered so _unmount can flush and delete it: an unlisted
