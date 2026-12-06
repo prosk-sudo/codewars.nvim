@@ -1,6 +1,7 @@
 local cache_utils = require("codewars.cache.utils")
 local log = require("codewars.logger")
 local HEX24 = require("codewars.api.utils").HEX24
+local backup = require("codewars.cache.backup")
 
 --- On-disk stash for unsaved workspace edits. Kumite and kata both need one; only the filename prefix and the entry
 --- shape differ, so the mechanism lives here once.
@@ -57,11 +58,8 @@ function M.for_kind(prefix)
         if not is_safe_id(id) then
             return nil
         end
-        local path = file(id)
-        if not path:exists() then
-            return nil
-        end
-        return cache_utils.read_json(path)
+        -- No exists() check: read_json returns nil for an absent stash.
+        return cache_utils.read_json(file(id))
     end
 
     ---@param id string
@@ -71,6 +69,8 @@ function M.for_kind(prefix)
             return false
         end
         local path = file(id)
+        -- A backup that cannot be removed is warned about; the deletion goes on.
+        backup.drop_or_warn(path)
         if not path:exists() then
             return false
         end

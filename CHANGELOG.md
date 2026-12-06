@@ -5,12 +5,47 @@ All notable changes to codewars.nvim are documented here.
 ## [Unreleased]
 
 ### Added
+- `theme` overrides accept `link = "Group"` to take a group's color from your
+  colorscheme, from #35: `theme = { codewars_breadcrumb = { link = "Comment" } }`.
+  A link on its own replaces the default for that group instead of being
+  merged into it. With style keys alongside, `{ link = "Title", bold = true }`
+  gives that group's foreground color plus the styles, since a link cannot
+  carry styles. The default colors are unchanged.
 - The kata list keeps itself current without rebuilding. Once a day, in the
   background, it reads Codewars' "Newest" listing and merges in kata that
   are new or whose name, rank or languages changed, stopping at the first
   page with nothing new — usually one or two requests instead of the ~290
   of a full build. The full rebuild every `cache.update_interval` remains
   as a safety net. `cache.check_interval` sets how often it looks.
+- `:CW unfinished` lists the kata you started and never submitted, most
+  recently changed first, and opens the one you pick in the language you were
+  writing it in, in the very file you picked: a kata with an older `<id>.py`
+  and a `<slug>.py` is two rows, and each opens its own. A kata is open in
+  one tab per language, so if the other file is already open there you land
+  on that tab and a warning names both files; close the open one to open the
+  other. A kata counts once its solution file no longer holds the starter it
+  was seeded with — one you only opened is left out. Indentation, trailing
+  spaces, blank lines and the final newline do not count as work on it;
+  anything else does, down to a space inside a string. A kata completed in
+  that language is left out too. A solution that is a symlink counts like
+  any other, by the file it points at. To know the starter, the plugin now
+  records a fingerprint of it in `.seeded.json` beside your solutions
+  whenever it seeds one, resets one or toggles a template on an untouched
+  one. A reset adds the new starter and keeps the earlier ones, since the
+  file on disk holds what it held until you save, and an untouched file must not turn up
+  in the list because you reset and then discarded the buffer. Files from
+  before that cannot be checked yet: they are listed, marked
+  `not checked`, until you next open the kata. Rows read like the kata
+  list's: rank in its colour, the kata's name, its language and how long ago
+  you last changed it. A kata the cached catalogue does not hold is named
+  from when you last opened it, then from `:CW recent`, or looked up as
+  `:CW completed` does, in the background so the picker opens at once and
+  fills the rest in. Kata details cached before names were kept have a rank
+  and no name; those are looked up again for this list too. Names past the
+  first 50 keep filling in while the picker is open, one request about every
+  second to stay under Codewars' rate limit and waiting out a refusal before
+  asking again; the `vim.ui.select` list cannot redraw, so those show the
+  next time it opens.
 - `indent` option: one indentation style per language, set in `setup()` the
   way templates are — `indent = { python = 4, c = 4, go = "tabs" }`. Codewars'
   starter code is not consistently indented; the same language arrives with
@@ -39,6 +74,10 @@ All notable changes to codewars.nvim are documented here.
   or `"select"` to choose; unset, telescope is used when it is installed.
 
 ### Changed
+- The dashboard's Exit is now `q` instead of `qa`, matching `q` in every
+  popup. `qa` made Neovim wait `timeoutlen` after `q`; pausing longer than
+  that ran the built-in `q`, so the `a` started recording a macro instead
+  of exiting.
 - `:CW submit` right after a passing `:CW attempt` now waits for Codewars to
   register the attempt and then submits on its own, instead of refusing with
   "Still registering your last attempt — try :CW submit again in a moment".
@@ -50,7 +89,13 @@ All notable changes to codewars.nvim are documented here.
 - `:CW recent` (also Menu > Katas > Reopen Last Kata, `r`) takes you straight
   back into the kata you opened last, in the language you last used; one that
   is still open in a tab is brought forward. Opens are recorded locally (last
-  50, per kata and language).
+  50, per kata and language). `:CW recent <lang>` reopens it in another
+  language instead, without changing your default language.
+- `theme` overrides now ignore the `default` and `force` keys, with a warning
+  naming the group. They used to be passed on to Neovim, where `default` kept
+  whatever definition a group already had, so an override could silently not
+  apply, and a link to such a group could show another color than the group
+  itself. An override now always applies.
 
 ### Changed
 - `:CW completed` lists your most recently completed kata first. A new
@@ -89,6 +134,70 @@ All notable changes to codewars.nvim are documented here.
   macOS uses `open`, and everything else uses `xdg-open`. If that opener is
   not installed, nothing is started and the message names it and gives the
   kata URL so you can open it yourself.
+- A kata slug, or a solution file picked from `:CW unfinished`, is no longer
+  trusted to be a file name. A slug that Codewars sent or that was typed,
+  holding a `/`, `..` or any character but ASCII letters, digits, `_` and
+  `-`, could have created or opened a file outside your solutions directory,
+  and written a session cache file outside the cache's own folder; the same
+  went for a picked file name, a language name, and a kata id used to find an
+  older `<id>.py`. A value that was passed but is empty or of the wrong type,
+  such as `false`, now counts as invalid rather than as not given. The kata
+  now does not open: nothing is created and an error names the slug, language
+  or file name. A file named after a kata's id is only looked up when the id
+  is exactly 24 hexadecimal characters.
+- A language switch that fails and is rolled back no longer puts the language
+  it failed to switch to at the top of `:CW recent`; the history is recorded
+  once the switch has gone through, so it says what the kata is open in.
+- Submitting a kata you had already solved in another language now records
+  the new language as completed straight away. Only a kata missing from the
+  completed cache was recorded, so the solution you had just submitted kept
+  showing in `:CW unfinished` (and `:CW focus` could still treat the kata as
+  unsolved in that language) until the next successful refresh. A refresh
+  already under way when you submit no longer undoes it either: the language
+  stays until Codewars' own list includes it, and the completed list now
+  refreshes one request at a time: asking for it again while a refresh is
+  running waits for that one instead of starting another. A refresh that
+  lands after you signed in as someone else, or after the cache was cleared
+  by a cookie change, is dropped rather than written over the cache that is
+  there now. Looking up kata details (the names and ranks in `:CW completed`
+  and `:CW unfinished`) follows the same rule, and adds what it found to the
+  cache as it is when it finishes instead of writing back what it read when
+  it started, so two lookups running at once no longer erase each other's
+  names. `:CW unfinished` with no completed list to judge by says so instead
+  of listing the kata you have solved: when fetching the list failed, and
+  when it does not know who you are yet. Your username is only detected when
+  `:CW menu` opens, so run first it now detects it the way the menu does; with
+  no cookie saved, or one Codewars no longer accepts, it asks you to sign in
+  with `:CW cookie`. A completed list that was ever fetched in full is used as
+  it is, stale or with no kata in it, signed in or not; the kata a submit
+  marks before any list was fetched are not a list, so it fetches first. If
+  the cache directory cannot be written (read-only, or full), the list that
+  was fetched is still the one used and a warning says it could not be
+  saved, instead of reading back what was on disk; the same for the kata
+  names looked up, which stay in memory for the open picker, with one
+  warning for the whole lookup, and are written once a write lands.
+- Math written in a ```` ``$…$`` ```` or ```` ```$…$``` ```` code span now renders, instead of the rest of the description being shown as raw code.
+- A kata description with one tag nested inside another of the same name,
+  such as a blockquote in a blockquote, no longer leaves broken markup behind.
+  The converter ended the outer tag at the first closing tag it met; it now
+  pairs each closing tag with its own opener, so nested quotes render as `>`
+  and `> >` and nested list items are all kept. A tag with no partner is left
+  as written, and so is nesting more than 64 levels deep. Malformed markup
+  renders in time proportional to its length: tens of thousands of nested or
+  unfinished tags (`<b ` with no `>`, for one) no longer stall the render for
+  seconds (#30).
+- The solutions popup no longer runs off the screen on a very short editor.
+  When there is no room for both panes it drops the info box (or the
+  comments pane) and keeps the code, and it never starts above the top row.
+  On an editor too short for even one pane it says so instead of opening,
+  and `c` says when the comments do not fit. Resizing the terminal while the
+  popup is open lays it out again for the new size instead of leaving it
+  where it was, keeping your solution, cursor and focused pane (#29).
+- `:colorscheme` no longer wipes the codewars colors, from #35. Switching
+  colorscheme clears every highlight group, and the plugin only set its own
+  once at startup, so the header, ranks and language icons lost their colors
+  until you restarted Neovim. They are now set again after every colorscheme
+  change, with your `theme` overrides applied.
 - After `:CW kumite unpublish` or `:CW kumite convert` turns a published
   kumite back into a draft, `i`/`a`/`o` and `q` work again instead of still
   warning that it is read-only. Your own buffer-local mappings of those keys
@@ -161,6 +270,42 @@ All notable changes to codewars.nvim are documented here.
   stop for the rest of the session, silently.
 - The menu no longer jumps as the stats arrive: the row is reserved from the
   first draw rather than appearing and pushing the block down.
+- A cache write that fails partway now keeps the previous cache; the file
+  itself, with its owner, permissions and read-only state, is never swapped out.
+  A cache that cannot be backed up first, because the directory cannot be
+  written or the disk is full, is left as it is and the write is reported as
+  failed, not done without a backup. A cache you deleted is never brought back
+  from a backup left beside it. This guards against failed writes and
+  crashes, and assumes the cache directory is yours: anyone who can write there
+  can already change your caches.
+- A rate limit that says when to retry as a date (`Retry-After: Wed, 21 Oct
+  2026 07:28:00 GMT`) is now honoured like one that says it in seconds,
+  instead of always waiting the longest backoff. The two obsolete date forms
+  are read too (#26).
+- A search page whose results Codewars marked up a little differently is no
+  longer dropped without a word. Kata links with more attributes, single
+  quotes, a trailing query or a title wrapped in a tag are read; a "Train"
+  button is never taken for the title. Each result is read from its own
+  element and no further, so a link in a footer after the last one is never
+  taken for its title, and its language list is no longer cut short; a result
+  with no closing tag counts as dropped. Only real tags count: text that
+  merely looks like one, in a comment, a script, a style, a textarea, a title,
+  a template, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`, after a
+  `plaintext` or in a quoted attribute value, neither makes a result nor
+  changes where one ends, and a result is the element with `list-item-kata`
+  as a whole class name. A result's link and languages are read from the
+  parsed attributes of its tags, with character references decoded, so a
+  link written `href="&#47;kata&#47;..."` is read, and a `>` or an `href=`
+  inside another attribute's value cannot hide a title or stand in for one.
+  The reader is for Codewars' search markup, not a general HTML parser:
+  what it cannot read is dropped or, for a whole page, drift. A
+  page with results that all fail to
+  read now stops the kata list build (the cache is left as it was) and the
+  daily check with a warning that the markup may have changed, instead of
+  passing for the end of a rank. When only some are dropped, the rest are
+  kept and one warning says how many, counting those dropped before a build
+  was cut short and resumed; the daily check then reads on past that page and
+  looks again at the next open (#27).
 
 ## [0.3.4] - 2026-08-29
 

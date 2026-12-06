@@ -2,6 +2,7 @@ local config = require("codewars.config")
 -- vim.uv arrived in 0.10; the plugin still supports 0.9.
 local uv = vim.uv or vim.loop
 local cache_utils = require("codewars.cache.utils")
+local backup = require("codewars.cache.backup")
 
 ---@class cw.Cache.Problemlist
 local problemlist = {}
@@ -43,6 +44,41 @@ problemlist.MAX_COOLDOWN_MS = 60000
 --- Consecutive refusals before giving up: 15+30+60+60s is four minutes of a
 --- server that will not let a single page through.
 problemlist.MAX_COOLDOWNS = 4
+
+--- Wait after the `refusals`-th 429 in a row: COOLDOWN_MS doubling, up to MAX_COOLDOWN_MS.
+---@param refusals integer
+---@return integer ms
+function problemlist.cooldown_ms(refusals)
+    return math.floor(math.min(problemlist.COOLDOWN_MS * 2 ^ (refusals - 1), problemlist.MAX_COOLDOWN_MS))
+end
+
+--- The pace after a 429: a quarter slower, up to MAX_PACE_MS.
+---@param pace_ms integer
+---@return integer ms
+function problemlist.slower(pace_ms)
+    return math.min(math.floor(pace_ms * 1.25), problemlist.MAX_PACE_MS)
+end
+
+--- Runs `paced(fn)` no sooner than `pace_ms()` after the previous start. Always deferred, so a
+--- synchronous callback cannot recurse; once `cancelled()`, even waiting requests are not sent.
+---@param pace_ms fun(): integer read each time, so a run can slow down
+---@param cancelled fun(): boolean
+---@param since integer? when the previous request started (uv.now()), if one just did
+---@return fun(fn: function)
+function problemlist.pacer(pace_ms, cancelled, since)
+    local last_start = since
+    return function(fn)
+        local wait = 0
+        if last_start then
+            wait = math.max(0, last_start + pace_ms() - uv.now())
+        end
+        vim.defer_fn(function()
+            if cancelled() then return end
+            last_start = uv.now()
+            fn()
+        end, wait)
+    end
+end
 
 --- The cached list, and whether it is older than `cache.update_interval`.
 --- A stale list is still returned: the catalogue changes slowly and a full
@@ -101,6 +137,16 @@ local function differs(old, new)
     return false
 end
 
+--- Warn once when a run is over about result blocks the search parser could not read.
+---@param count integer
+local function warn_dropped(count)
+    if count <= 0 then return end
+    require("codewars.logger").warn(
+        ("%d kata on the search pages could not be read and were left out"
+            .. " — the site markup may have changed"):format(count)
+    )
+end
+
 local checking = false
 
 --- Merge in the kata published or changed since the list was built or last
@@ -108,7 +154,7 @@ local checking = false
 ---
 --- A full build is ~290 pages under a rate limit -- minutes -- to pick up
 --- what is usually a handful of new kata. Codewars' "Newest" listing puts
---- them first, so this reads it until a page brings nothing the list does
+--- them first, so this reads it until a page, read whole, brings nothing the list does
 --- not already have. Kept to CHECK_MAX_PAGES; the full rebuild every
 --- `cache.update_interval` still catches anything this misses.
 ---@return boolean started false when not due, already running, or there is no list
@@ -128,12 +174,13 @@ function problemlist.check_for_new()
         local key = item.id or item.slug
         if key then index[key] = i end
     end
-    local added, updated = 0, 0
+    local added, updated, dropped = 0, 0, 0
 
     --- Only a look that finished is recorded: a failed one leaves
-    --- checked_at alone, so the next open tries again.
+    --- checked_at alone, so the next open tries again. So does one that dropped blocks.
     local function finish(ok)
         checking = false
+        warn_dropped(dropped)
         if not ok then return end
         -- A full build that ran meanwhile wrote a newer list; this one,
         -- read before it, would put the old one back.
@@ -141,7 +188,11 @@ function problemlist.check_for_new()
         if build or type(current) ~= "table" or current.timestamp ~= data.timestamp then
             return
         end
-        data.checked_at = os.time()
+        if dropped == 0 then
+            data.checked_at = os.time()
+        elseif added + updated == 0 then
+            return
+        end
         cache_utils.write_json(cache_file(), data)
         if added + updated > 0 then
             log.info(("Kata list: %d new, %d updated"):format(added, updated))
@@ -152,11 +203,17 @@ function problemlist.check_for_new()
         search.fetch_page({
             language = "", -- every kata, as the full build has
             order = "sort_date+desc", -- the site's "Newest"
-        }, page, function(results, has_more, err)
+        }, page, function(results, has_more, err, page_dropped)
             if err then
                 log.debug("kata list check failed: " .. tostring(err.msg))
+                -- Warn: the markup moved, so every look fails until it is fixed.
+                if err.drift then
+                    log.warn("Kata list check stopped: the search results could not be read"
+                        .. " — the site markup may have changed. Nothing was merged.")
+                end
                 return finish(false)
             end
+            dropped = dropped + (page_dropped or 0)
             local changes = 0
             for _, entry in ipairs(results or {}) do
                 local key = entry.id or entry.slug
@@ -170,7 +227,10 @@ function problemlist.check_for_new()
                     updated, changes = updated + 1, changes + 1
                 end
             end
-            if changes == 0 or not has_more or page + 1 >= problemlist.CHECK_MAX_PAGES then
+            -- "Nothing new" ends the look only for a page read whole: one that dropped
+            -- blocks may have dropped the new kata.
+            local nothing_new = changes == 0 and (page_dropped or 0) == 0
+            if nothing_new or not has_more or page + 1 >= problemlist.CHECK_MAX_PAGES then
                 return finish(true)
             end
             vim.defer_fn(function() look(page + 1) end, problemlist.PACE_MS)
@@ -211,6 +271,7 @@ local function load_checkpoint()
 end
 
 local function remove_checkpoint()
+    backup.drop_or_warn(checkpoint_file())
     pcall(os.remove, tostring(checkpoint_file()))
 end
 
@@ -246,6 +307,12 @@ function problemlist.update(opts, cb)
     local checkpoint = load_checkpoint()
     local resumed = checkpoint ~= nil
     checkpoint = checkpoint or { timestamp = os.time(), ranks = {} }
+    -- Dropped-block count per checkpointed rank. A resume skips fetched ranks, so this is the
+    -- only record of what they left out; an older checkpoint has none.
+    if type(checkpoint.dropped) ~= "table" then checkpoint.dropped = {} end
+
+    -- Unreadable result blocks over the whole run, checkpointed ranks included.
+    local dropped = 0
 
     ---@type table<integer, table[]>
     local by_rank = {}
@@ -254,19 +321,21 @@ function problemlist.update(opts, cb)
         if type(saved) == "table" and #saved > 0 then
             by_rank[rank] = saved
             this.found = this.found + #saved
+            local saved_dropped = tonumber(checkpoint.dropped[tostring(rank)]) or 0
+            if saved_dropped > 0 then dropped = dropped + math.floor(saved_dropped) end
         end
     end
 
     local rank_idx = 0
     local aborted = false
     local pace_ms = problemlist.PACE_MS
-    local last_start = nil ---@type integer?
     local cooldowns = 0
 
     -- The rank being fetched and what it has produced so far. Not in
     -- by_rank until it finishes (by_rank is what resumes skip), but an
     -- aborted run still hands these to the caller.
     local current_rank, current_items = nil, nil ---@type integer?, table[]?
+    local current_dropped = 0
 
     local function collected()
         local all = {}
@@ -294,6 +363,8 @@ function problemlist.update(opts, cb)
     ---@param partial boolean? true when we stopped early and must not
     --- pretend the cache is complete
     local function finish(partial)
+        warn_dropped(dropped)
+
         -- Deduplicate
         local seen = {}
         local unique = {}
@@ -305,10 +376,8 @@ function problemlist.update(opts, cb)
             end
         end
 
-        -- Every page parsing as empty is not "Codewars has no kata": it is
-        -- search-markup drift or an interstitial page that returned 200.
-        -- fetch_page reports parse-empty as an ordinary end of rank, so this
-        -- is the one place that can tell the two apart.
+        -- Every page empty is not "Codewars has no kata": it is an interstitial 200, or markup
+        -- that left no result blocks. A page whose blocks all fail to parse aborts earlier as drift.
         if not partial and #unique == 0 then
             spinner:error("No kata found on any search page — the site markup may have changed; cache left as is.")
             partial = true
@@ -345,17 +414,7 @@ function problemlist.update(opts, cb)
     --- Run `fn` no sooner than the pace allows since the previous request.
     --- Always deferred, even at zero delay, so a page whose callback fires
     --- synchronously cannot recurse through a whole rank.
-    local function paced(fn)
-        local wait = 0
-        if last_start then
-            wait = math.max(0, last_start + pace_ms - uv.now())
-        end
-        vim.defer_fn(function()
-            if aborted then return end
-            last_start = uv.now()
-            fn()
-        end, wait)
-    end
+    local paced = problemlist.pacer(function() return pace_ms end, function() return aborted end)
 
     local fetch_rank
 
@@ -372,6 +431,7 @@ function problemlist.update(opts, cb)
             if #items > 0 then
                 by_rank[rank] = items
                 checkpoint.ranks[tostring(rank)] = items
+                checkpoint.dropped[tostring(rank)] = current_dropped
                 cache_utils.write_json(checkpoint_file(), checkpoint)
             end
             return fetch_rank()
@@ -391,7 +451,7 @@ function problemlist.update(opts, cb)
                 -- Once the run has given up, a 5xx retry still in flight
                 -- inside the request layer must not keep going.
                 cancelled = function() return aborted end,
-            }, page, function(results, has_more, err)
+            }, page, function(results, has_more, err, page_dropped)
                 if aborted then return end
 
                 -- Every abort is partial: writing here would stamp a
@@ -409,14 +469,20 @@ function problemlist.update(opts, cb)
                     end
                     -- Wait the limiter out, then ask for the SAME page at a
                     -- slower pace. Ending the rank here would truncate it.
-                    local wait = math.floor(math.min(problemlist.COOLDOWN_MS * 2 ^ (cooldowns - 1), problemlist.MAX_COOLDOWN_MS))
-                    pace_ms = math.min(math.floor(pace_ms * 1.25), problemlist.MAX_PACE_MS)
+                    local wait = problemlist.cooldown_ms(cooldowns)
+                    pace_ms = problemlist.slower(pace_ms)
                     spinner:update(("Rate limited by Codewars — resuming in %ds (%d found, %s)"):format(
                         math.floor(wait / 1000), this.found, label))
                     return vim.defer_fn(function()
                         if aborted then return end
                         fetch_page(rank, page, items)
                     end, wait)
+                end
+
+                if err and err.drift then
+                    -- Blocks present but none readable: not the end of the rank, and
+                    -- retrying cannot help.
+                    return abort(("Search results could not be read after %d kata — the site markup may have changed; cache left as is."):format(this.found))
                 end
 
                 if err then
@@ -429,6 +495,8 @@ function problemlist.update(opts, cb)
                 end
 
                 cooldowns = 0
+                dropped = dropped + (page_dropped or 0)
+                current_dropped = current_dropped + (page_dropped or 0)
 
                 if results and #results > 0 then
                     vim.list_extend(items, results)
@@ -457,7 +525,7 @@ function problemlist.update(opts, cb)
         if rank_idx > #ranks then
             return finish()
         end
-        current_rank, current_items = ranks[rank_idx], {}
+        current_rank, current_items, current_dropped = ranks[rank_idx], {}, 0
         fetch_page(current_rank, 0, current_items)
     end
 
@@ -470,6 +538,7 @@ end
 
 function problemlist.delete()
     local f = cache_file()
+    backup.drop_or_warn(f)
     if f:exists() then f:rm() end
     remove_checkpoint()
 end
