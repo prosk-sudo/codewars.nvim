@@ -4,6 +4,8 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Added
 - `theme` overrides accept `link = "Group"` to take a group's color from your
   colorscheme, from #35: `theme = { codewars_breadcrumb = { link = "Comment" } }`.
@@ -72,12 +74,17 @@ All notable changes to codewars.nvim are documented here.
   and the kumite browser's paging and language become rows of the list in
   place of the telescope-only keys. Set `picker = { provider = "telescope" }`
   or `"select"` to choose; unset, telescope is used when it is installed.
+- `:CW recent` (also Menu > Katas > Reopen Last Kata, `r`) takes you straight
+  back into the kata you opened last, in the language you last used; one that
+  is still open in a tab is brought forward. Opens are recorded locally (last
+  50, per kata and language). `:CW recent <lang>` reopens it in another
+  language instead, without changing your default language.
 
 ### Changed
-- The dashboard's Exit is now `q` instead of `qa`, matching `q` in every
-  popup. `qa` made Neovim wait `timeoutlen` after `q`; pausing longer than
-  that ran the built-in `q`, so the `a` started recording a macro instead
-  of exiting.
+- The dashboard's Exit is now `q` instead of `qa`, matching the default key
+  that closes popups. `qa` made Neovim wait `timeoutlen` after `q`; pausing
+  longer than that ran the built-in `q`, so the `a` started recording a macro
+  instead of exiting.
 - `:CW submit` right after a passing `:CW attempt` now waits for Codewars to
   register the attempt and then submits on its own, instead of refusing with
   "Still registering your last attempt — try :CW submit again in a moment".
@@ -86,18 +93,11 @@ All notable changes to codewars.nvim are documented here.
   "Submitting..." while you guessed when to retry. If the registration fails,
   or another run has started by the time it lands, nothing is submitted and
   you are told why.
-- `:CW recent` (also Menu > Katas > Reopen Last Kata, `r`) takes you straight
-  back into the kata you opened last, in the language you last used; one that
-  is still open in a tab is brought forward. Opens are recorded locally (last
-  50, per kata and language). `:CW recent <lang>` reopens it in another
-  language instead, without changing your default language.
 - `theme` overrides now ignore the `default` and `force` keys, with a warning
   naming the group. They used to be passed on to Neovim, where `default` kept
   whatever definition a group already had, so an override could silently not
   apply, and a link to such a group could show another color than the group
   itself. An override now always applies.
-
-### Changed
 - `:CW completed` lists your most recently completed kata first. A new
   "Recently completed" sort does this; the Sort menu still switches to the
   others. Only the completed list offers it, since the kata list's kata carry
