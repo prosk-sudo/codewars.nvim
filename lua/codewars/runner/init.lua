@@ -1,4 +1,5 @@
 local log = require("codewars.logger")
+local safe_url = require("codewars.api.safe_url")
 local attempt_api = require("codewars.api.attempt")
 local config = require("codewars.config")
 
@@ -206,7 +207,7 @@ function Runner:handle(mode)
 
         local api_utils = require("codewars.api.utils")
         local urls = require("codewars.api.urls")
-        local endpoint = urls.finalize:format(kata.project_id, kata.solution_id)
+        local endpoint = safe_url.path(urls.finalize, kata.project_id, kata.solution_id)
         api_utils.post(endpoint, { body = {}, callback = function(res, err)
             self:stop()
 

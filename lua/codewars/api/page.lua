@@ -149,6 +149,11 @@ page.MAX_429_RETRIES = 2
 function page.fetch(url, cb, attempt, hops)
     attempt = attempt or 0
     hops = hops or 0
+    local problem = require("codewars.api.safe_url").problem(url)
+    if problem then
+        return cb(nil, { msg = "Request not sent, its address is unsafe: " .. problem, unsafe_url = true })
+    end
+
     -- In a file, not on the command line: see api.header_file.
     local header_args, drop_headers, header_err = require("codewars.api.header_file").args(headers_mod.get())
     if not header_args then
@@ -162,6 +167,8 @@ function page.fetch(url, cb, attempt, hops)
         -- No -L: redirects are followed below, one checked hop at a time
         -- (see api.redirect).
         "curl", "-s",
+        -- -g: curl must not read [] and {} in the address as patterns.
+        "-g",
         -- Accept gzip: Codewars HTML compresses ~8x (a popular kata's
         -- solutions page is ~440 KB raw, ~57 KB compressed).
         "--compressed",

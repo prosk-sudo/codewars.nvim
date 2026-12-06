@@ -50,7 +50,7 @@ function M.run_and_publish(args, cb)
 
             -- The server re-validates the token against this exact result blob.
             local run_result = vim.json.encode({ response = { result = r } })
-            api_utils.post(("/kumite/%s/publish"):format(args.id), {
+            api_utils.post(require("codewars.api.safe_url").path("/kumite/%s/publish", args.id), {
                 body = { token = res.token, run_result = run_result },
                 callback = function(pres, perr)
                     BUSY = false

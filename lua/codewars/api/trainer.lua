@@ -137,7 +137,8 @@ local pending = false
 ---@param dequeue boolean
 ---@return string endpoint
 local function peek_endpoint(strategy, language, dequeue)
-    return ("/trainer/peek/%s/%s?dequeue=%s"):format(language, strategy, dequeue and "true" or "false")
+    return require("codewars.api.safe_url").path("/trainer/peek/%s/%s", language, strategy)
+        .. "?dequeue=" .. (dequeue and "true" or "false")
 end
 
 --- One trainer request, parsed. Maps 404 to a language-support message.

@@ -13,6 +13,10 @@ All notable changes to codewars.nvim are documented here.
   they stay on the same site over HTTPS. A redirect to anywhere else is
   refused with an error, so the CSRF token (and, on curl older than 7.83, the
   session cookie) can no longer be sent on to another host.
+- Ids, slugs, languages and usernames are checked before they are put into
+  a request path. A value with `/`, `..`, `?` or a space in it, which could
+  point the request at a different Codewars endpoint, now stops the request
+  with an error. curl's `[]`/`{}` URL patterns are turned off (`-g`).
 
 ## [0.4.0] - 2026-12-06
 

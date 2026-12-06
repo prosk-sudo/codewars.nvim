@@ -1,4 +1,5 @@
 local urls = require("codewars.api.urls")
+local safe_url = require("codewars.api.safe_url")
 local page = require("codewars.api.page")
 local log = require("codewars.logger")
 
@@ -43,7 +44,7 @@ function solutions.fetch(kata_id, language, cb, opts)
         return cb(hit.items)
     end
 
-    local url = ("%s/kata/%s/solutions/%s"):format(urls.base, kata_id, language)
+    local url = urls.base .. safe_url.path("/kata/%s/solutions/%s", kata_id, language)
 
     page.fetch(url, function(body, perr)
         if perr then
@@ -334,7 +335,7 @@ function solutions.vote(sol, label, cb, opts)
         return cb(nil, { msg = "This solution cannot be voted on from here (no review/group id on the page)." })
     end
 
-    local endpoint = ("/kata/reviews/%s/groups/%s/label_vote/%s"):format(sol.review_id, sol.id, label)
+    local endpoint = safe_url.path("/kata/reviews/%s/groups/%s/label_vote/%s", sol.review_id, sol.id, label)
     local api_utils = require("codewars.api.utils")
     local method = (sol.voted and sol.voted[label]) and api_utils.delete or api_utils.post
     method(endpoint, {

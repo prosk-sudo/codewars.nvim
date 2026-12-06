@@ -1,3 +1,5 @@
+local urls = require("codewars.api.urls")
+local safe_url = require("codewars.api.safe_url")
 local page = require("codewars.api.page")
 
 --- Kata editor LOAD (contract live-captured 2026-07-25 from
@@ -245,8 +247,8 @@ end
 ---@param cb fun(model: cw.KataModel?, err: cw.err?)
 function kata_page.fetch_edit(id, lang, cb)
     local url = (lang and lang ~= "")
-        and ("https://www.codewars.com/kata/%s/edit/%s"):format(id, lang)
-        or ("https://www.codewars.com/kata/%s/edit"):format(id)
+        and urls.base .. safe_url.path("/kata/%s/edit/%s", id, lang)
+        or urls.base .. safe_url.path("/kata/%s/edit", id)
     page.fetch(url, function(body, perr)
         if perr then
             return cb(nil, page.fetch_err("the kata editor", perr))

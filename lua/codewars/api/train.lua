@@ -1,4 +1,5 @@
 local log = require("codewars.logger")
+local safe_url = require("codewars.api.safe_url")
 local urls = require("codewars.api.urls")
 local page = require("codewars.api.page")
 local api_utils = require("codewars.api.utils")
@@ -19,7 +20,7 @@ local train = {}
 --- per-language, and a kata that lacks Python has no /train/python page at all
 ---@param cb function callback(project_id?, err?)
 function train.get_project_id(kata_id, language, cb)
-    local url = ("%s/kata/%s/train/%s"):format(urls.base, kata_id, language)
+    local url = urls.base .. safe_url.path("/kata/%s/train/%s", kata_id, language)
 
     page.fetch(url, function(body, perr)
         if perr then
@@ -42,7 +43,7 @@ end
 ---@param language string
 ---@param cb function callback(session?, err?)
 function train.start_session(project_id, language, cb)
-    local endpoint = ("/kata/projects/%s/%s/session"):format(project_id, language)
+    local endpoint = safe_url.path("/kata/projects/%s/%s/session", project_id, language)
 
     api_utils.post(endpoint, {
         body = {},

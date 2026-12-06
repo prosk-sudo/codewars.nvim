@@ -34,7 +34,7 @@ function search.fetch_page(opts, page, cb)
 
     local endpoint
     if lang and lang ~= "" then
-        endpoint = ("/kata/search/%s?%s"):format(lang, table.concat(params, "&"))
+        endpoint = require("codewars.api.safe_url").path("/kata/search/%s", lang) .. "?" .. table.concat(params, "&")
     else
         endpoint = ("/kata/search?%s"):format(table.concat(params, "&"))
     end

@@ -1,4 +1,5 @@
 local config = require("codewars.config")
+local safe_url = require("codewars.api.safe_url")
 local log = require("codewars.logger")
 local cache_utils = require("codewars.cache.utils")
 local backup = require("codewars.cache.backup")
@@ -255,7 +256,7 @@ function completed.update(cb)
     end
 
     function fetch_page()
-        local endpoint = urls.completed:format(username, page)
+        local endpoint = safe_url.path(urls.completed, username, page)
         api_utils.get(endpoint, {
             callback = function(res, err) guarded(on_page, res, err) end,
         })

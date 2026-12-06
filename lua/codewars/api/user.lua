@@ -1,4 +1,5 @@
 local utils = require("codewars.api.utils")
+local safe_url = require("codewars.api.safe_url")
 local urls = require("codewars.api.urls")
 local headers_mod = require("codewars.api.headers")
 
@@ -9,7 +10,7 @@ local user = {}
 ---@param cb? function
 ---@return table?, cw.err?
 function user.get(username, cb)
-    local endpoint = urls.user:format(username)
+    local endpoint = safe_url.path(urls.user, username)
 
     if cb then
         utils.get(endpoint, { callback = cb })

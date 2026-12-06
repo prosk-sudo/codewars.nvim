@@ -1,4 +1,5 @@
 local urls = require("codewars.api.urls")
+local safe_url = require("codewars.api.safe_url")
 local api_utils = require("codewars.api.utils")
 
 ---@class cw.Api.Attempt
@@ -152,7 +153,7 @@ end
 ---@param body table { code, fixture, languageVersion, testFramework, token }
 ---@param cb? function
 function attempt.notify(project_id, solution_id, body, cb)
-    local endpoint = urls.notify:format(project_id, solution_id)
+    local endpoint = safe_url.path(urls.notify, project_id, solution_id)
     api_utils.post(endpoint, {
         body = body,
         callback = cb or function() end,

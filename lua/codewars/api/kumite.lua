@@ -1,4 +1,5 @@
 local urls = require("codewars.api.urls")
+local safe_url = require("codewars.api.safe_url")
 local page = require("codewars.api.page")
 
 ---@class cw.Api.Kumite
@@ -187,7 +188,7 @@ end
 ---@param cb fun(snippet: cw.KumiteSnippet?, err: cw.err?)
 function kumite.fetch_snippet(id, cb)
     local api_utils = require("codewars.api.utils")
-    api_utils.get("/api/v1/code-snippets/" .. id, {
+    api_utils.get(safe_url.path("/api/v1/code-snippets/%s", id), {
         callback = function(res, err)
             if err then
                 return cb(nil, err)
@@ -287,7 +288,7 @@ end
 function kumite.save_draft(id, model, cb)
     local api_utils = require("codewars.api.utils")
     local update = kumite.is_server_id(id)
-    local endpoint = update and ("/kumite/" .. id) or "/kumite"
+    local endpoint = update and safe_url.path("/kumite/%s", id) or "/kumite"
     local method = update and api_utils.put or api_utils.post
     method(endpoint, {
         body = kumite.draft_payload(model),
@@ -309,7 +310,7 @@ end
 ---@param id string
 ---@param cb fun(err: cw.err?)
 function kumite.unpublish(id, cb)
-    require("codewars.api.utils").post(("/kumite/%s/unpublish"):format(id), {
+    require("codewars.api.utils").post(safe_url.path("/kumite/%s/unpublish", id), {
         body = vim.empty_dict(),
         callback = function(res, err)
             if err then
@@ -330,7 +331,7 @@ end
 ---@param id string
 ---@param cb fun(kata_edit_url: string?, err: cw.err?)
 function kumite.convert_to_kata(id, cb)
-    require("codewars.api.utils").post(("/kumite/%s/convert"):format(id), {
+    require("codewars.api.utils").post(safe_url.path("/kumite/%s/convert", id), {
         body = vim.empty_dict(),
         callback = function(res, err)
             if err then

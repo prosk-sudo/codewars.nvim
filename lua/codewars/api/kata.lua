@@ -1,4 +1,5 @@
 local utils = require("codewars.api.utils")
+local safe_url = require("codewars.api.safe_url")
 local urls = require("codewars.api.urls")
 local page = require("codewars.api.page")
 
@@ -10,7 +11,7 @@ local kata = {}
 ---@param opts? table request options, e.g. `retry_rate_limited = false` for a self-pacing caller; only with `cb`
 ---@return table?, cw.err?
 function kata.get(slug, cb, opts)
-    local endpoint = urls.kata:format(slug)
+    local endpoint = safe_url.path(urls.kata, slug)
 
     if cb then
         utils.get(endpoint, vim.tbl_extend("force", opts or {}, { callback = cb }))
@@ -177,7 +178,7 @@ end
 ---@param model table save_payload input
 ---@param cb fun(err: cw.err?)
 function kata.save(id, model, cb)
-    utils.post(("/kata/%s"):format(id), {
+    utils.post(safe_url.path("/kata/%s", id), {
         body = kata.save_payload(model),
         callback = function(res, err)
             if err then
@@ -198,7 +199,7 @@ end
 ---@param id string
 ---@param cb fun(err: cw.err?)
 function kata.delete(id, cb)
-    utils.delete(("/kata/%s"):format(id), {
+    utils.delete(safe_url.path("/kata/%s", id), {
         callback = function(_, err)
             -- 404 IS the success signal here. Destroy responds with a
             -- redirect, and following it lands back on the kata that was just
@@ -222,7 +223,7 @@ end
 ---@param id string
 ---@param cb fun(err: cw.err?)
 function kata.unpublish(id, cb)
-    utils.post(("/kata/%s/unpublish"):format(id), {
+    utils.post(safe_url.path("/kata/%s/unpublish", id), {
         body = vim.empty_dict(),
         callback = function(res, err)
             if err then
@@ -260,7 +261,7 @@ function kata.poll_publish(dmid, id, cb, token, tries)
     if tries >= MAX_POLLS then
         return cb(nil, { msg = "Publish is taking too long — check it on codewars.com." })
     end
-    utils.get(("/api/v1/deferred/%s"):format(dmid), {
+    utils.get(safe_url.path("/api/v1/deferred/%s", dmid), {
         callback = function(res, err)
             if err then
                 return cb(nil, err)
@@ -306,7 +307,7 @@ end
 ---@param cb fun(url: string?, err: cw.err?) url is the public kata URL on success
 ---@param token { live: boolean }? cancellation token, checked between polls
 function kata.publish(id, model, cb, token)
-    utils.post(("/kata/%s/publish"):format(id), {
+    utils.post(safe_url.path("/kata/%s/publish", id), {
         body = kata.save_payload(model),
         callback = function(res, err)
             if err then

@@ -1,4 +1,5 @@
 local curl = require("plenary.curl")
+local safe_url = require("codewars.api.safe_url")
 local log = require("codewars.logger")
 local headers = require("codewars.api.headers")
 local httpdate = require("codewars.api.httpdate")
@@ -207,6 +208,8 @@ function utils.curl(method, params)
     -- redirect points. Turned off again here; follow_redirect does it instead,
     -- one checked hop at a time (see api.redirect).
     table.insert(params.raw, "--no-location")
+    -- curl must not read [] and {} in the address as patterns (`r[]=8`).
+    table.insert(params.raw, "-g")
 
     --- The request to send next when `out` is a redirect that stays on the
     --- site, or an error when it is one that must not be followed.
@@ -235,6 +238,18 @@ function utils.curl(method, params)
         -- the body is dropped unless the status says to repeat it.
         if not redirect.keeps_body(out.status) then next_params.body = nil end
         return next_params
+    end
+
+    -- Checked last, so a redirect target goes through it too.
+    local url_problem = safe_url.problem(url)
+    if url_problem then
+        drop_headers()
+        local unsafe = { msg = "Request not sent, its address is unsafe: " .. url_problem, unsafe_url = true }
+        if params.callback then
+            vim.schedule_wrap(params.callback)(nil, unsafe)
+            return
+        end
+        return nil, unsafe
     end
 
     if params.callback then
