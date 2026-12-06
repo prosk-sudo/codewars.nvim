@@ -9,6 +9,10 @@ All notable changes to codewars.nvim are documented here.
   line, where any user on the same machine could read them with `ps`. They
   are passed in a private temporary file (`-H @file`), which needs curl
   7.55.0 or newer.
+- Redirects are now followed by the plugin instead of by curl, and only when
+  they stay on the same site over HTTPS. A redirect to anywhere else is
+  refused with an error, so the CSRF token (and, on curl older than 7.83, the
+  session cookie) can no longer be sent on to another host.
 
 ## [0.4.0] - 2026-12-06
 

@@ -151,7 +151,8 @@ function utils.curl(method, params)
         endpoint = "",
     }, params or {})
 
-    local url = urls.base .. params.endpoint
+    -- `redirect_url` is set only by the redirect handling below.
+    local url = params.redirect_url or (urls.base .. params.endpoint)
 
     if type(params.body) == "table" then
         params.body = vim.json.encode(params.body)
@@ -200,14 +201,49 @@ function utils.curl(method, params)
     -- how to pass headers as arguments, hence `raw`.
     local header_args, drop_headers, header_err = require("codewars.api.header_file").args(params.headers)
     params.headers = nil
-    if header_args and #header_args > 0 then
-        params.raw = vim.list_extend(vim.list_extend({}, params.raw or {}), header_args)
+    params.raw = vim.list_extend({}, params.raw or {})
+    vim.list_extend(params.raw, header_args or {})
+    -- plenary always passes -L, which re-sends these headers wherever a
+    -- redirect points. Turned off again here; follow_redirect does it instead,
+    -- one checked hop at a time (see api.redirect).
+    table.insert(params.raw, "--no-location")
+
+    --- The request to send next when `out` is a redirect that stays on the
+    --- site, or an error when it is one that must not be followed.
+    ---@return table? next_params, cw.err? refused
+    local function follow_redirect(out)
+        local redirect = require("codewars.api.redirect")
+        if type(out) ~= "table" or out.exit ~= 0 or not redirect.is_redirect(out.status) then
+            return nil
+        end
+        local location = utils.header_value(out.headers, "location")
+        if not location then return nil end
+
+        local hops = params.redirect_hops or 0
+        local target, why = redirect.target(url, location)
+        if target and hops >= redirect.MAX_HOPS then
+            target, why = nil, "there were too many in a row"
+        end
+        if not target then
+            return nil, redirect.refused(out.status, why)
+        end
+
+        local next_params = vim.deepcopy(params_cpy)
+        next_params.redirect_url = target
+        next_params.redirect_hops = hops + 1
+        -- As curl does with -L and an explicit method: the method is kept,
+        -- the body is dropped unless the status says to repeat it.
+        if not redirect.keeps_body(out.status) then next_params.body = nil end
+        return next_params
     end
 
     if params.callback then
         local cb = vim.schedule_wrap(params.callback)
         params.callback = function(out, _)
             drop_headers()
+            local next_params, refused = follow_redirect(out)
+            if refused then return cb(out.body, refused) end
+            if next_params then return utils.curl(method, next_params) end
             local res, err = utils.handle_res(out)
 
             if should_retry(err) then
@@ -251,6 +287,9 @@ function utils.curl(method, params)
         end
         drop_headers()
         if failure then out = failed_out(failure) end
+        local next_params, refused = follow_redirect(out)
+        if refused then return out.body, refused end
+        if next_params then return utils.curl(method, next_params) end
         local res, err = utils.handle_res(out)
 
         if should_retry(err) then

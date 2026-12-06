@@ -58,25 +58,26 @@ function page.fetch_err(what, perr)
         or ("Empty response when fetching %s."):format(what) }
 end
 
---- Read the final response's status and Retry-After out of a curl `-D`
---- header dump. With -L the dump holds one block per hop; the last block
---- is the response whose body we have.
+--- Read the final response's status, Retry-After and Location out of a curl
+--- `-D` header dump. A dump can hold more than one block (a `100 Continue`
+--- before the reply); the last block is the response whose body we have.
 ---@param dump string
----@return integer? status, string? retry_after
+---@return integer? status, string? retry_after, string? location
 function page.parse_header_dump(dump)
-    local status, retry_after
+    local status, retry_after, location
     for line in (dump or ""):gmatch("[^\r\n]+") do
         local code = line:match("^HTTP/[%d.]+%s+(%d%d%d)")
         if code then
-            status, retry_after = tonumber(code), nil
+            status, retry_after, location = tonumber(code), nil, nil
         else
             -- Header names are case-insensitive; servers send Retry-After,
             -- retry-after and RETRY-AFTER alike.
             local name, v = line:match("^([%w%-]+):%s*(.-)%s*$")
             if name and name:lower() == "retry-after" then retry_after = v end
+            if name and name:lower() == "location" then location = v end
         end
     end
-    return status, retry_after
+    return status, retry_after, location
 end
 
 --- Read a whole file, or "" when it does not exist.
@@ -144,8 +145,10 @@ page.MAX_429_RETRIES = 2
 ---@param url string absolute URL
 ---@param cb fun(body: string?, err: cw.err?)
 ---@param attempt integer? 429 retries already made (internal)
-function page.fetch(url, cb, attempt)
+---@param hops integer? redirects already followed (internal)
+function page.fetch(url, cb, attempt, hops)
     attempt = attempt or 0
+    hops = hops or 0
     -- In a file, not on the command line: see api.header_file.
     local header_args, drop_headers, header_err = require("codewars.api.header_file").args(headers_mod.get())
     if not header_args then
@@ -156,7 +159,9 @@ function page.fetch(url, cb, attempt)
     local hdr = vim.fn.tempname()
 
     local cmd = vim.list_extend({
-        "curl", "-s", "-L",
+        -- No -L: redirects are followed below, one checked hop at a time
+        -- (see api.redirect).
+        "curl", "-s",
         -- Accept gzip: Codewars HTML compresses ~8x (a popular kata's
         -- solutions page is ~440 KB raw, ~57 KB compressed).
         "--compressed",
@@ -179,11 +184,24 @@ function page.fetch(url, cb, attempt)
                 return cb(nil, { msg = "Failed to fetch " .. url .. " (curl error)", curl = true })
             end
 
-            local err = page.status_err(page.parse_header_dump(dump))
+            local status, retry_after, location = page.parse_header_dump(dump)
+            local redirect = require("codewars.api.redirect")
+            if redirect.is_redirect(status) and location then
+                local target, why = redirect.target(url, location)
+                if target and hops >= redirect.MAX_HOPS then
+                    target, why = nil, "there were too many in a row"
+                end
+                if not target then
+                    return cb(nil, redirect.refused(status, why))
+                end
+                return page.fetch(target, cb, attempt, hops + 1)
+            end
+
+            local err = page.status_err(status, retry_after)
             if err then
                 if err.rate_limited and attempt < page.MAX_429_RETRIES then
                     local wait = require("codewars.api.utils").retry_delay_ms(err, attempt)
-                    return vim.defer_fn(function() page.fetch(url, cb, attempt + 1) end, wait)
+                    return vim.defer_fn(function() page.fetch(url, cb, attempt + 1, hops) end, wait)
                 end
                 return cb(nil, err)
             end
