@@ -129,6 +129,11 @@ All notable changes to codewars.nvim are documented here.
   passes the URL as an argument instead of through the shell.
 
 ### Fixed
+- `:CW open` on a Neovim older than 0.10 no longer treats FreeBSD, OpenBSD,
+  NetBSD and other Unix systems as Windows: only Windows uses `cmd.exe`,
+  macOS uses `open`, and everything else uses `xdg-open`. If that opener is
+  not installed, nothing is started and the message names it and gives the
+  kata URL so you can open it yourself.
 - A kata slug, or a solution file picked from `:CW unfinished`, is no longer
   trusted to be a file name. A slug that Codewars sent or that was typed,
   holding a `/`, `..` or any character but ASCII letters, digits, `_` and

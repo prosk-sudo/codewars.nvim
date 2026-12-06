@@ -1196,6 +1196,22 @@ end
 -- acts on & | ^ % even inside one argv element), so others are refused, not escaped.
 local OPEN_SLUG_PATTERN = "^[A-Za-z0-9_%-]+$"
 
+--- The opener argv for a Neovim without vim.ui.open: cmd.exe on Windows
+--- (has("win32")), `open` on macOS, xdg-open everywhere else.
+---@param url string
+---@return string[]
+local function opener_argv(url)
+    if vim.fn.has("win32") == 1 then
+        -- cmd.exe acts on & and | even in an argv table; the slug check in
+        -- cmd.open keeps them out of the URL. The "" is start's window title.
+        return { "cmd.exe", "/c", "start", "", url }
+    end
+    if vim.loop.os_uname().sysname == "Darwin" then
+        return { "open", url }
+    end
+    return { "xdg-open", url }
+end
+
 function cmd.open()
     local utils = require("codewars.utils")
     local k = utils.curr_kata()
@@ -1215,16 +1231,11 @@ function cmd.open()
         vim.ui.open(url)
     else
         -- An argv table, never a shell string.
-        local os_name = vim.loop.os_uname().sysname
-        local open_cmd
-        if os_name == "Darwin" then
-            open_cmd = { "open", url }
-        elseif os_name == "Linux" then
-            open_cmd = { "xdg-open", url }
-        else
-            -- cmd.exe's `start` reads & and | as separators even from argv; the slug
-            -- check keeps them out. "" is the window title start would take from the URL.
-            open_cmd = { "cmd.exe", "/c", "start", "", url }
+        local open_cmd = opener_argv(url)
+        if vim.fn.executable(open_cmd[1]) ~= 1 then
+            return log.error(
+                ("Can't open the kata: `%s` is not installed. Open it yourself: %s"):format(open_cmd[1], url)
+            )
         end
         vim.fn.jobstart(open_cmd, { detach = true })
     end
