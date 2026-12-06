@@ -337,12 +337,55 @@ function utils.decode_json(str)
     return pcall(vim.json.decode, str, utils.DECODE_OPTS)
 end
 
+local SECRET_HEADERS = {
+    ["set-cookie"] = true,
+    ["cookie"] = true,
+    ["authorization"] = true,
+    ["x-csrf-token"] = true,
+}
+
+--- A copy of a response that is safe to show in the debug log. A reply can
+--- carry a fresh session cookie (Set-Cookie), a CSRF token (the page's meta
+--- tag) or a runner token (the authorize reply), and the debug log ends up in
+--- notifications, `:messages` and pasted bug reports.
+---@param out any a plenary response
+---@return any
+function utils.redacted(out)
+    if type(out) ~= "table" then return out end
+    local copy = vim.tbl_extend("force", {}, out)
+
+    if type(out.headers) == "table" then
+        copy.headers = {}
+        for i, line in ipairs(out.headers) do
+            local name = tostring(line):match("^([^:]+):")
+            if name and SECRET_HEADERS[vim.trim(name):lower()] then
+                line = name .. ": [hidden]"
+            end
+            copy.headers[i] = line
+        end
+    end
+
+    if type(out.body) == "string" then
+        local body = out.body
+        -- <meta name="csrf-token" content="...">, either attribute order.
+        body = body:gsub('(<meta[^>]-csrf%-token[^>]-content=["\'])[^"\']*', "%1[hidden]")
+        body = body:gsub('(<meta[^>]-content=["\'])[^"\']*(["\'][^>]-csrf%-token)', "%1[hidden]%2")
+        -- {"token":"..."} from /api/v1/runner/authorize, and anything named like it.
+        body = body:gsub('("[%w_]-[Tt]oken"%s*:%s*")[^"]*', "%1[hidden]")
+        copy.body = body
+    end
+    return copy
+end
+
 ---@private
 ---@return table?, cw.err?
 function utils.handle_res(out)
     local res, err
 
-    log.debug(out)
+    -- Only built when it will be shown: this runs for every response.
+    if require("codewars.config").debug then
+        log.debug(utils.redacted(out))
+    end
 
     if not out then
         return nil, { msg = "No response received" }
