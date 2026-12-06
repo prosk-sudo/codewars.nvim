@@ -240,6 +240,55 @@ local function looks_like_math(latex)
     return latex:match("[%a\\^_]") ~= nil
 end
 
+-- One pass over the original text, so no span sees another's output. Captures:
+-- start, run, body, end. `%2` ties the closer to the opener's run; the frontiers
+-- reject a longer run.
+local RUN_SPAN = "()%f[`](```?)%$([^`$\r\n]*)%$%2%f[^`]()"
+-- A longer body is skipped: nested `\sqrt` makes `convert` quadratic.
+local MAX_BODY = 1024
+
+--- Returns `has_open_run(start, finish)`: true when an odd number of backtick
+--- runs of one length (4 means four or more) come before `start` on its line,
+--- so a span there may sit inside a code span. Calls go in text order; a span's
+--- own two runs cancel, so `finish` is where the next scan resumes.
+---@param text string
+---@return fun(start: integer, finish: integer): boolean
+local function new_open_run_check(text)
+    local odd, scanned = {}, 1
+    return function(start, finish)
+        local before = text:sub(scanned, start - 1)
+        scanned = finish
+        local line_end = 0
+        for newline in before:gmatch("()\n") do line_end = newline end
+        if line_end > 0 then odd = {} end
+        for run in before:sub(line_end + 1):gmatch("`+") do
+            local size = math.min(#run, 4)
+            odd[size] = not odd[size]
+        end
+        return (odd[1] or odd[2] or odd[3] or odd[4]) == true
+    end
+end
+
+--- Turn math in a ``$…$`` or ```$…$``` span into a code span. A span that may
+--- sit in a code span, has a body that is not math, is over `MAX_BODY` or
+--- fails to convert is left as written.
+---@param text string
+---@param keep fun(s: string): string
+---@return string
+local function render_run_spans(text, keep)
+    local has_open_run = new_open_run_check(text)
+    return (text:gsub(RUN_SPAN, function(start, _, body, finish)
+        if has_open_run(start, finish) then return nil end
+        local first = body:find("[^ \t]")
+        if not first then return nil end
+        -- Anchored trim; `[ \t]+$` would rescan every blank run.
+        body = body:sub(first):match("^(.*[^ \t])")
+        if #body > MAX_BODY or not looks_like_math(body) then return nil end
+        local ok, converted = pcall(convert, body)
+        if ok then return keep("`" .. converted .. "`") end
+    end))
+end
+
 --- Replace every math region in `text` with its rendering, handing each
 --- result (and every non-math code fence / span) to `keep` so later markdown
 --- passes cannot touch them.
@@ -247,6 +296,9 @@ end
 ---@param keep fun(s: string): string
 ---@return string
 function M.render(text, keep)
+    -- Before the fences: the fence pattern is not anchored to a line start and
+    -- would take a ```$…$``` span for the opening of a block.
+    text = render_run_spans(text, keep)
     -- Fences first: a ```math fence is math, any other fence is code and
     -- must hide its `$` from the passes below.
     text = text:gsub("```(%w*)[ \t]*\n(.-)```", function(lang, body)
