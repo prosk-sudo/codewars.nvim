@@ -211,6 +211,19 @@ describe("Kata and :CW unfinished", function()
         assert.is_nil(listed(file), "a template toggle made an untouched kata look started")
     end)
 
+    it("opens a kata's flat file from before storage.path was set", function()
+        n = n + 1
+        local slug = "unfinished-kata-" .. n
+        cfg.storage.home:joinpath(slug .. ".py"):write("def f(x):\n    return 1", "w")
+        cfg.user.storage = { path = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end }
+        local kata = Kata:new(slug, "python")
+        kata.setup_code = STUB
+        kata:create_buffer()
+        assert.are.equal(slug .. ".py", kata._file_name)
+        assert.is_false(cfg.storage.home:joinpath("python/" .. slug .. ".py"):exists(), "seeded a folder file too")
+        cfg.user.storage = nil
+    end)
+
     it("lists a kata storage.path filed in a folder, and opens that file when picked", function()
         n = n + 1
         local slug = "unfinished-kata-" .. n

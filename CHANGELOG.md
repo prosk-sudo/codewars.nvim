@@ -9,7 +9,9 @@ All notable changes to codewars.nvim are documented here.
   given the kata's language, slug and extension, as a path inside
   `storage.home`. Use it to file solutions into per-language folders of a
   repository. Unset, files stay `<slug>.<ext>` flat in `storage.home`.
-  `:CW unfinished` lists such a file by the slug now kept in `.seeded.json`.
+  The path must end in the language's extension. A kata opened before keeps
+  its flat file. `:CW unfinished` lists such a file by the slug now kept in
+  `.seeded.json`.
 
 ### Fixed
 - A request that Codewars answers with a redirect no longer fails with

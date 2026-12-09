@@ -198,4 +198,21 @@ describe("Kata close lifecycle", function()
         assert.is_true(ok)
         assert.are.equal("python", kata.lang)
     end)
+
+    it("switches language into a storage.path folder that does not exist yet", function()
+        local cfg = package.loaded["codewars.config"]
+        cfg.user.storage = { path = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end }
+        local kata = open("python")
+        assert.are.equal(tmp .. "/python/" .. kata.slug .. ".py", kata.file:absolute())
+        local first = kata.bufnr
+        switch(kata, "ruby")
+        pending[#pending].cb({ solutionId = "s", projectId = "p" })
+        vim.wait(200, function() return kata.bufnr ~= first end)
+        assert.are.equal(tmp .. "/ruby/" .. kata.slug .. ".rb", kata.file:absolute())
+        assert.is_true(kata.file:exists())
+        cfg.user.storage = nil
+        local buf = kata.bufnr
+        kata:unmount()
+        wait_gone(buf)
+    end)
 end)

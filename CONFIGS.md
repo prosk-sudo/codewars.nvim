@@ -78,7 +78,9 @@ storage = {
 },
 ```
 
-A kata you opened before is found only at the path the function returns now,
+A kata whose file is not at that path but still sits flat as
+`<slug>.<ext>`, from before you set `storage.path`, keeps opening its flat
+file. Otherwise a kata is found only at the path the function returns now,
 so changing the function later opens fresh files rather than moving old ones.
 `:CW unfinished` lists a file in a folder once the plugin has opened it, from
 the slug it records in `.seeded.json`; it does not search `storage.home`'s
@@ -86,6 +88,7 @@ folders, so a file you put there by hand is not listed. Picking a listed file
 opens it while the function still returns its path.
 The path must stay inside `storage.home`: no leading `/` or `~`, and every
 component a plain name (letters, digits, `_`, `-`, `.`; not `.` or `..`).
+It must end in `.<ext>`, so two languages never share a file.
 A function that errors, returns no path or one outside home is reported and
 the flat default is used, so it can never stop a kata from opening.
 

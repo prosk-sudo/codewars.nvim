@@ -170,16 +170,19 @@ function Kata:_legacy_file_name(lang)
     end
 end
 
---- The file opened when none is picked: storage.path's, else <slug>.<ext>, or the id for legacy files.
+--- The file opened when none is picked: storage.path's if it exists, else <slug>.<ext> or the legacy id
+--- file, else storage.path's new one.
 ---@param lang table an entry from config.langs
 ---@return string
 function Kata:_default_file_name(lang)
+    local home = config.storage.home
     local rel = require("codewars.storage").relative(self.slug, self.lang)
+    if home:joinpath(rel):exists() then return rel end
+    -- A kata opened before storage.path was set keeps its flat file.
+    local flat = ("%s.%s"):format(self.slug, lang.ft)
+    if rel ~= flat and home:joinpath(flat):exists() then return flat end
     -- Older versions named the file after the kata's id; find it, or its work never shows.
-    if not config.storage.home:joinpath(rel):exists() then
-        return self:_legacy_file_name(lang) or rel
-    end
-    return rel
+    return self:_legacy_file_name(lang) or rel
 end
 
 --- Point self.file at this kata's solution in self.lang, seeding the starter when there

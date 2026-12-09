@@ -116,4 +116,16 @@ describe("config.validate", function()
             assert.truthy(tostring(err):find("pyton", 1, true), tostring(err))
         end)
     end)
+
+    it("runs setup with storage.path a function, expanding only the directories", function()
+        local saved = config.storage
+        local dir = vim.fn.tempname()
+        local fn = function(ctx) return ctx.lang .. "/" .. ctx.slug .. "." .. ctx.ext end
+        config.apply({ storage = { home = dir .. "/home", cache = dir .. "/cache", path = fn } })
+        assert.has_no.errors(function() config.setup() end)
+        assert.are.equal(fn, config.user.storage.path)
+        assert.are.equal(dir .. "/home", config.storage.home:absolute())
+        config.storage = saved
+        vim.fn.delete(dir, "rf")
+    end)
 end)

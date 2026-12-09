@@ -67,6 +67,15 @@ describe("storage.relative", function()
         end
     end)
 
+    it("refuses a result without the language's extension", function()
+        for _, ret in ipairs({ "x", "python", "python/x", "x.js", "x.pyc", "x.py.txt" }) do
+            warnings = {}
+            cfg.user = { storage = { path = function() return ret end } }
+            assert.are.equal(tmp .. "/x.py", path_of("x", "python"), ret)
+            assert.are.equal(1, #warnings, ret)
+        end
+    end)
+
     it("falls back to the flat name and warns when the function errors", function()
         cfg.user = { storage = { path = function() error("boom") end } }
         assert.are.equal(tmp .. "/x.py", path_of("x", "python"))

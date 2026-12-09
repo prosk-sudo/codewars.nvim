@@ -40,6 +40,10 @@ function storage.relative(slug, lang_slug)
             log.warn(("storage.path returned no path; using %s"):format(rel))
         else
             local problem = unsafe(res)
+            -- Without the language's extension two languages could share a file, or a folder open.
+            if not problem and res:sub(-#lang.ft - 1) ~= "." .. lang.ft then
+                problem = ("does not end in .%s"):format(lang.ft)
+            end
             if problem then
                 log.warn(("storage.path result %q %s; using %s"):format(res, problem, rel))
             else
