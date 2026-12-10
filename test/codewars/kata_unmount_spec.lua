@@ -215,4 +215,33 @@ describe("Kata close lifecycle", function()
         kata:unmount()
         wait_gone(buf)
     end)
+
+    it("switches language after picking a storage.path folder file", function()
+        local cfg = package.loaded["codewars.config"]
+        cfg.user.storage = { path = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end }
+        n = n + 1
+        local slug = "close-kata-" .. n
+        local picked = "python/" .. slug .. ".py"
+        vim.fn.mkdir(tmp .. "/python", "p")
+        vim.fn.writefile({ "def f(x):", "    return 2" }, tmp .. "/" .. picked)
+        local kata = Kata:new(slug, "python", { file = picked })
+        kata.kata_id = "kid" .. n
+        kata.setup_code = "def f(x):\n    return x"
+        kata:create_buffer()
+        kata:autocmds()
+        table.insert(_Cw_state.katas, kata)
+        assert.are.equal(picked, kata._file_name)
+
+        local first = kata.bufnr
+        switch(kata, "ruby")
+        pending[#pending].cb({ solutionId = "s", projectId = "p" })
+        vim.wait(200, function() return kata.bufnr ~= first end)
+        assert.are.equal("ruby", kata.lang)
+        assert.are.equal(tmp .. "/ruby/" .. slug .. ".rb", kata.file:absolute())
+        assert.is_nil(kata:_unsafe_name())
+        cfg.user.storage = nil
+        local buf = kata.bufnr
+        kata:unmount()
+        wait_gone(buf)
+    end)
 end)
