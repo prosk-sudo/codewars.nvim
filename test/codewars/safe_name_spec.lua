@@ -27,6 +27,25 @@ describe("safe_name.is_slug", function()
     end)
 end)
 
+describe("safe_name.kata_key", function()
+    local HEX = "5977618080ef220766000022"
+
+    it("is the slug when it can name a file", function()
+        assert.are.equal("multiply", safe_name.kata_key({ slug = "multiply", id = HEX }))
+    end)
+
+    it("is the id when the slug cannot, as for USD => CNY", function()
+        assert.are.equal(HEX, safe_name.kata_key({ slug = "usd-equals->-cny", id = HEX }))
+        assert.are.equal(HEX, safe_name.kata_key({ id = HEX }))
+        assert.are.equal(HEX, safe_name.kata_key({ slug = false, id = HEX }))
+    end)
+
+    it("is nil when neither can", function()
+        assert.is_nil(safe_name.kata_key({ slug = "../evil", id = "../x" }))
+        assert.is_nil(safe_name.kata_key({}))
+    end)
+end)
+
 describe("safe_name.is_file_name", function()
     it("accepts <slug>.<extension>", function()
         for _, name in ipairs({ "valid-braces.py", "5264d2b162488dc400000001.js", "a_b-c.cpp", "x.7z" }) do
@@ -48,24 +67,5 @@ describe("safe_name.is_file_name", function()
         assert.is_false(safe_name.is_file_name(nil))
         assert.is_false(safe_name.is_file_name(1))
         assert.is_false(safe_name.is_file_name({}))
-    end)
-end)
-
-describe("safe_name.kata_key", function()
-    local HEX = "5977618080ef220766000022"
-
-    it("is the slug when it can name a file", function()
-        assert.are.equal("multiply", safe_name.kata_key({ slug = "multiply", id = HEX }))
-    end)
-
-    it("is the id when the slug cannot, as for USD => CNY", function()
-        assert.are.equal(HEX, safe_name.kata_key({ slug = "usd-equals->-cny", id = HEX }))
-        assert.are.equal(HEX, safe_name.kata_key({ id = HEX }))
-        assert.are.equal(HEX, safe_name.kata_key({ slug = false, id = HEX }))
-    end)
-
-    it("is nil when neither can", function()
-        assert.is_nil(safe_name.kata_key({ slug = "../evil", id = "../x" }))
-        assert.is_nil(safe_name.kata_key({}))
     end)
 end)
