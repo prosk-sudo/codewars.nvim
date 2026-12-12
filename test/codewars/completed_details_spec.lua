@@ -98,6 +98,18 @@ describe("completed.enrich", function()
         assert.are.equal(-8, (item.rank or {}).id, "took another kata's cached rank")
     end)
 
+    it("ignores such details even when the lookup by id fails", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000066"
+        completed.save_details({ ["multiply?variant"] = { rank = { id = -5, name = "5 kyu" }, tags = {}, name = "Multiply" } })
+        package.loaded["codewars.api.kata"].get = function(_, cb) cb(nil, { status = 500 }) end
+        local item = { slug = "multiply?variant", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end)
+        vim.wait(200, function() return done end)
+        assert.is_nil(item.rank, "took another kata's cached rank")
+    end)
+
     -- Details cached before names were kept: a rank and tags, no name.
     describe("details cached without a name", function()
         local completed, looked_up
