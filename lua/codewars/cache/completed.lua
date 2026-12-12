@@ -440,14 +440,15 @@ local function look_up_rest(slugs, opts, account, warn_unsaved)
     step()
 end
 
---- What is cached for `item`: under `key`, or under its raw slug, which cached it before
---- slugs that cannot go into a request path went by the id. Only read, so any slug will do.
+--- What is cached for `item`: under `key`, or under its raw slug from before slugs that cannot
+--- name a file went by the id. Only a plain path segment: an older version sent the raw slug as
+--- is, so one like "multiply?variant" fetched, and cached, another kata.
 ---@param details table<string, table>
 ---@param item table
 ---@param key string
 ---@return table?
 local function cached_for(details, item, key)
-    return details[key] or (type(item.slug) == "string" and details[item.slug]) or nil
+    return details[key] or (safe_url.is_segment(item.slug) and details[item.slug]) or nil
 end
 
 --- Enrich completed kata with rank/tag details.
@@ -466,7 +467,7 @@ function completed.enrich(items, cb, opts)
     local missing = {}
 
     for _, item in ipairs(items) do
-        -- The id when the slug cannot go into a request path.
+        -- The id when the slug cannot name a file.
         local slug = safe_name.kata_key(item)
         if not slug then goto continue end
         local cached = cached_for(details, item, slug)

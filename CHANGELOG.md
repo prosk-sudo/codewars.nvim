@@ -28,9 +28,10 @@ All notable changes to codewars.nvim are documented here.
   "USD => CNY" (`usd-equals->-cny`), opens again from the kata list,
   `:CW completed`, `:CW unfinished` and `:CW recent` instead of failing with
   "Invalid kata slug". It goes by its id: its solution file is `<id>.<ext>`.
-  `:CW train` by title or URL can't find it; use `:CW train <id>`. If you
-  started such a kata on 0.3.x, its file is named after the slug (say
-  `usd-equals->-cny.py`) and is not opened; copy its code into `<id>.<ext>`.
+  `:CW train` by its title, or by a URL with its slug, can't find it; use its
+  id or a URL with the id (`codewars.com/kata/<id>`). If you started such a
+  kata on 0.3.x, its file is named after the slug (say `usd-equals->-cny.py`)
+  and is not opened; copy its code into `<id>.<ext>`.
 
 ## [0.4.0] - 2026-12-06
 
