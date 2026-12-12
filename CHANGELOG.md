@@ -25,10 +25,10 @@ All notable changes to codewars.nvim are documented here.
 
 ### Fixed
 - A kata whose Codewars slug holds a character a file name can't, such as
-  "USD => CNY" (`usd-equals->-cny`), opens again instead of failing with
-  "Invalid kata slug". It goes by its id instead: its solution file is
-  `<id>.<ext>`, and `:CW completed` opens it and looks up its details by id.
-  A slug you type is still refused if it isn't a safe name.
+  "USD => CNY" (`usd-equals->-cny`), opens again from the kata list,
+  `:CW completed`, `:CW unfinished` and `:CW recent` instead of failing with
+  "Invalid kata slug". It goes by its id: its solution file is `<id>.<ext>`.
+  `:CW train` by title or URL can't find it; use `:CW train <id>`.
 
 ## [0.4.0] - 2026-12-06
 

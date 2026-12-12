@@ -43,11 +43,30 @@ describe("completed.enrich", function()
     it("looks a kata up by its id when its slug cannot be used", function()
         local completed = require("codewars.cache.completed")
         local HEX = "5977618080ef220766000022"
+        local item = { slug = "usd-equals->-cny", id = HEX }
         local done = false
-        completed.enrich({ { slug = "usd-equals->-cny", id = HEX } }, function() done = true end)
+        completed.enrich({ item }, function() done = true end)
         vim.wait(200, function() return done end)
         assert.are.equal("Name of " .. HEX, (completed.get_details()[HEX] or {}).name)
         assert.is_nil(completed.get_details()["usd-equals->-cny"])
+        assert.are.equal(-8, (item.rank or {}).id, "the row got no rank")
+    end)
+
+    -- Before such slugs went by id, one like "dots.in.slug" was looked up and cached under itself.
+    it("still uses details cached under a slug that now goes by its id", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000033"
+        completed.save_details({ ["dots.in.slug"] = { rank = { id = -6, name = "6 kyu" }, tags = {}, name = "Dots" } })
+        local calls = 0
+        local kata_api = package.loaded["codewars.api.kata"]
+        local get = kata_api.get
+        kata_api.get = function(slug, cb) calls = calls + 1; return get(slug, cb) end
+        local item = { slug = "dots.in.slug", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end, { names = true })
+        vim.wait(200, function() return done end)
+        assert.are.equal(0, calls, "looked it up again")
+        assert.are.equal(-6, (item.rank or {}).id)
     end)
 
     -- Details cached before names were kept: a rank and tags, no name.

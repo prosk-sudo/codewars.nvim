@@ -440,6 +440,16 @@ local function look_up_rest(slugs, opts, account, warn_unsaved)
     step()
 end
 
+--- What is cached for `item`: under `key`, or under its raw slug, which cached it before
+--- slugs that cannot go into a request path went by the id. Only read, so any slug will do.
+---@param details table<string, table>
+---@param item table
+---@param key string
+---@return table?
+local function cached_for(details, item, key)
+    return details[key] or (type(item.slug) == "string" and details[item.slug]) or nil
+end
+
 --- Enrich completed kata with rank/tag details.
 ---
 --- Details cached before names were kept lack a name; `names` looks those up again.
@@ -459,7 +469,7 @@ function completed.enrich(items, cb, opts)
         -- The id when the slug cannot go into a request path.
         local slug = safe_name.kata_key(item)
         if not slug then goto continue end
-        local cached = details[slug]
+        local cached = cached_for(details, item, slug)
         if cached and (cached.name or not need_names) then
             item.rank = cached.rank
             item.tags = cached.tags
@@ -542,9 +552,10 @@ function completed.enrich(items, cb, opts)
                     local known = vim.tbl_extend("force", details, found)
                     for _, item in ipairs(items) do
                         local s = safe_name.kata_key(item)
-                        if s and known[s] then
-                            item.rank = known[s].rank
-                            item.tags = known[s].tags
+                        local hit = s and cached_for(known, item, s)
+                        if hit then
+                            item.rank = hit.rank
+                            item.tags = hit.tags
                         end
                     end
                     -- Before the callback, so nothing it does can stop the rest from starting.
