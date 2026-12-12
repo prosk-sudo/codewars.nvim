@@ -142,22 +142,6 @@ describe("a kata with a slug that cannot name a file", function()
         assert.truthy(errors[1]:find("slug", 1, true), errors[1])
     end)
 
-    it("is refused when Codewars is the one that sends it", function()
-        get_reply = { id = HEX, slug = "../evil", languages = { "python" } }
-        local before = snapshot()
-        local kata = Kata:new("valid-braces", "python")
-        kata._on_mounted = function() end
-
-        assert.has_no.errors(function() kata:mount() end)
-
-        assert.are.equal(1, get_calls)
-        assert.are.equal(0, train_calls, "went on to start a session for it")
-        assert.are.same(before, snapshot(), "created or changed a file")
-        assert.is_nil(kata._on_mounted)
-        assert.are.equal(1, #errors, vim.inspect(errors))
-        assert.truthy(errors[1]:find("slug", 1, true), errors[1])
-    end)
-
     -- A present reply slug is Codewars' answer: "" or a non-string is invalid, not missing.
     for _, sent in ipairs({ "", false, true, 0, 12, { "../evil" } }) do
         it(("is refused when Codewars sends the slug %s"):format(vim.inspect(sent)), function()
@@ -176,6 +160,23 @@ describe("a kata with a slug that cannot name a file", function()
             assert.are.equal(1, #errors, vim.inspect(errors))
             assert.truthy(errors[1]:find("slug", 1, true), errors[1])
             assert.truthy(errors[1]:find(vim.inspect(sent), 1, true), errors[1])
+        end)
+    end
+
+    -- Some real Codewars slugs hold characters a file name can't ("USD => CNY" is "usd-equals->-cny"):
+    -- the kata still opens, under the slug asked for, which mount() has already checked.
+    for _, sent in ipairs({ "usd-equals->-cny", "../evil", "a/b", "dots.in.slug" }) do
+        it(("opens under the requested slug when Codewars sends the slug %q"):format(sent), function()
+            get_reply = { id = HEX, slug = sent, languages = { "python" } }
+            local before = snapshot()
+            local kata = Kata:new(HEX, "python")
+
+            assert.has_no.errors(function() kata:mount() end)
+
+            assert.are.equal(1, train_calls, "refused a kata whose slug cannot name a file")
+            assert.are.equal(HEX, kata.slug, "adopted a slug that cannot name a file")
+            assert.are.same({}, errors)
+            assert.are.same(before, snapshot(), "created or changed a file")
         end)
     end
 
