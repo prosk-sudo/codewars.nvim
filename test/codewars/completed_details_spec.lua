@@ -39,6 +39,17 @@ describe("completed.enrich", function()
         assert.are.equal(-8, d.rank.id)
     end)
 
+    -- Some real slugs cannot go into a request path ("USD => CNY" is "usd-equals->-cny").
+    it("looks a kata up by its id when its slug cannot be used", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000022"
+        local done = false
+        completed.enrich({ { slug = "usd-equals->-cny", id = HEX } }, function() done = true end)
+        vim.wait(200, function() return done end)
+        assert.are.equal("Name of " .. HEX, (completed.get_details()[HEX] or {}).name)
+        assert.is_nil(completed.get_details()["usd-equals->-cny"])
+    end)
+
     -- Details cached before names were kept: a rank and tags, no name.
     describe("details cached without a name", function()
         local completed, looked_up

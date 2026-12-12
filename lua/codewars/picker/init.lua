@@ -1,6 +1,7 @@
 local config = require("codewars.config")
 local slice = require("codewars.picker.select")
 local log = require("codewars.logger")
+local safe_name = require("codewars.safe_name")
 local theme = require("codewars.theme")
 
 ---@class cw.Picker
@@ -196,7 +197,8 @@ function picker._show_kata_list(items, title, completed_set, initial)
 
     local function open_kata(item)
         local Kata = require("codewars-ui.kata")
-        local slug = item.slug or item.id
+        -- Neither usable: pass it on, so mount() refuses it with an error that names it.
+        local slug = safe_name.kata_key(item) or item.slug or item.id
 
         local lang = current_lang_filter
         if not lang then

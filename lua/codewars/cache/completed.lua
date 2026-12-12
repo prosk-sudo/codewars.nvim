@@ -1,5 +1,6 @@
 local config = require("codewars.config")
 local safe_url = require("codewars.api.safe_url")
+local safe_name = require("codewars.safe_name")
 local log = require("codewars.logger")
 local cache_utils = require("codewars.cache.utils")
 local backup = require("codewars.cache.backup")
@@ -455,7 +456,8 @@ function completed.enrich(items, cb, opts)
     local missing = {}
 
     for _, item in ipairs(items) do
-        local slug = item.slug or item.id
+        -- The id when the slug cannot go into a request path.
+        local slug = safe_name.kata_key(item)
         if not slug then goto continue end
         local cached = details[slug]
         if cached and (cached.name or not need_names) then
@@ -539,8 +541,8 @@ function completed.enrich(items, cb, opts)
                     end
                     local known = vim.tbl_extend("force", details, found)
                     for _, item in ipairs(items) do
-                        local s = item.slug or item.id
-                        if known[s] then
+                        local s = safe_name.kata_key(item)
+                        if s and known[s] then
                             item.rank = known[s].rank
                             item.tags = known[s].tags
                         end

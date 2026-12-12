@@ -23,6 +23,13 @@ All notable changes to codewars.nvim are documented here.
   code from the kata's author, and a modeline in it could change your editor
   options. If you use modelines in your own solutions, set `modeline = true`.
 
+### Fixed
+- A kata whose Codewars slug holds a character a file name can't, such as
+  "USD => CNY" (`usd-equals->-cny`), opens again instead of failing with
+  "Invalid kata slug". It goes by its id instead: its solution file is
+  `<id>.<ext>`, and `:CW completed` opens it and looks up its details by id.
+  A slug you type is still refused if it isn't a safe name.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

@@ -180,6 +180,17 @@ describe("a kata with a slug that cannot name a file", function()
         end)
     end
 
+    it("keeps a requested readable slug when Codewars sends one that cannot name a file", function()
+        get_reply = { id = HEX, slug = "../evil", languages = { "python" } }
+        local kata = Kata:new("valid-braces", "python")
+
+        assert.has_no.errors(function() kata:mount() end)
+
+        assert.are.equal(1, train_calls)
+        assert.are.equal("valid-braces", kata.slug)
+        assert.are.same({}, errors)
+    end)
+
     -- No `slug` field: the reply did not name the kata, so the requested slug stands.
     it("keeps the requested slug when Codewars sends none", function()
         get_reply = { id = HEX, languages = { "python" } }
