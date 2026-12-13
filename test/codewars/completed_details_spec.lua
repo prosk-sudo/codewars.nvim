@@ -39,6 +39,77 @@ describe("completed.enrich", function()
         assert.are.equal(-8, d.rank.id)
     end)
 
+    -- Some real slugs cannot go into a request path ("USD => CNY" is "usd-equals->-cny").
+    it("looks a kata up by its id when its slug cannot be used", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000022"
+        local item = { slug = "usd-equals->-cny", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end)
+        vim.wait(200, function() return done end)
+        assert.are.equal("Name of " .. HEX, (completed.get_details()[HEX] or {}).name)
+        assert.is_nil(completed.get_details()["usd-equals->-cny"])
+        assert.are.equal(-8, (item.rank or {}).id, "the row got no rank")
+    end)
+
+    -- Before such slugs went by id, one like "dots.in.slug" was looked up and cached under itself.
+    it("still uses details cached under a slug that now goes by its id", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000033"
+        completed.save_details({ ["dots.in.slug"] = { rank = { id = -6, name = "6 kyu" }, tags = {}, name = "Dots" } })
+        local calls = 0
+        local kata_api = package.loaded["codewars.api.kata"]
+        local get = kata_api.get
+        kata_api.get = function(slug, cb) calls = calls + 1; return get(slug, cb) end
+        local item = { slug = "dots.in.slug", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end, { names = true })
+        vim.wait(200, function() return done end)
+        assert.are.equal(0, calls, "looked it up again")
+        assert.are.equal(-6, (item.rank or {}).id)
+    end)
+
+    it("falls back to an old slug's details when the lookup by id fails", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000044"
+        completed.save_details({ ["dots.in.slug"] = { rank = { id = -6, name = "6 kyu" }, tags = {} } })
+        package.loaded["codewars.api.kata"].get = function(_, cb) cb(nil, { status = 500 }) end
+        local item = { slug = "dots.in.slug", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end, { names = true })
+        vim.wait(200, function() return done end)
+        assert.are.equal(-6, (item.rank or {}).id, "the row lost its cached rank")
+    end)
+
+    -- An old version requested "multiply?variant" as is, so Multiply's details went under that key.
+    it("ignores details cached under a slug that could not be a plain path segment", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000055"
+        completed.save_details({ ["multiply?variant"] = { rank = { id = -5, name = "5 kyu" }, tags = {}, name = "Multiply" } })
+        local asked = {}
+        local kata_api = package.loaded["codewars.api.kata"]
+        local get = kata_api.get
+        kata_api.get = function(slug, cb) asked[#asked + 1] = slug; return get(slug, cb) end
+        local item = { slug = "multiply?variant", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end)
+        vim.wait(200, function() return done end)
+        assert.are.same({ HEX }, asked)
+        assert.are.equal(-8, (item.rank or {}).id, "took another kata's cached rank")
+    end)
+
+    it("ignores such details even when the lookup by id fails", function()
+        local completed = require("codewars.cache.completed")
+        local HEX = "5977618080ef220766000066"
+        completed.save_details({ ["multiply?variant"] = { rank = { id = -5, name = "5 kyu" }, tags = {}, name = "Multiply" } })
+        package.loaded["codewars.api.kata"].get = function(_, cb) cb(nil, { status = 500 }) end
+        local item = { slug = "multiply?variant", id = HEX }
+        local done = false
+        completed.enrich({ item }, function() done = true end)
+        vim.wait(200, function() return done end)
+        assert.is_nil(item.rank, "took another kata's cached rank")
+    end)
+
     -- Details cached before names were kept: a rank and tags, no name.
     describe("details cached without a name", function()
         local completed, looked_up

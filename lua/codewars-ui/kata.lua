@@ -391,8 +391,12 @@ function Kata:mount()
             return
         end
 
-        -- No slug field: keep the slug asked for. A present one, even "" or false, is refused if invalid.
-        if kata_data.slug ~= nil then
+        -- No slug field: keep the slug asked for. A present one, even "" or false, is refused if invalid,
+        -- except a real slug a file name can't hold ("usd-equals->-cny"): then the checked one asked for stays.
+        local sent = kata_data.slug
+        if type(sent) == "string" and sent ~= "" and not safe_name.is_slug(sent) then
+            log.debug(("Codewars slug %q cannot name a file; keeping %s"):format(sent, self.slug))
+        elseif sent ~= nil then
             local requested = self.slug
             self.slug = kata_data.slug
             -- Codewars' slug names a file and a session, so check it too.

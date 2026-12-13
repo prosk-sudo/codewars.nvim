@@ -143,6 +143,18 @@ describe("picker with the vim.ui.select backend", function()
             assert.are.same({ { slug = "multiply", lang = "python" } }, mounted)
         end)
 
+        -- Some real slugs cannot name a file ("USD => CNY" is "usd-equals->-cny"), so the id opens it.
+        it("opens a kata by its id when its slug cannot name a file", function()
+            local hex = "5977618080ef220766000022"
+            picker._show_kata_list({
+                { slug = "usd-equals->-cny", id = hex, name = "USD => CNY", rank_id = -8, rank_name = "8 kyu",
+                    languages = { "python" } },
+            }, "Select a Question", {}, { sort_key = "name" })
+            local sel = wait_selects(1)
+            sel.on_choice(find(sel, function(i) return i.id == hex end))
+            assert.are.same({ { slug = hex, lang = "python" } }, mounted)
+        end)
+
         it("cancel does nothing", function()
             local sel = open_list()
             sel.on_choice(nil)

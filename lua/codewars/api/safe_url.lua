@@ -7,6 +7,13 @@ local M = {}
 --- an address `problem` never lets through, so no request is sent.
 M.UNSAFE = "\0unsafe path: "
 
+--- True for one plain path segment: letters, digits, `_`, `-`, `.` and `~`, and not only dots.
+---@param value any
+---@return boolean
+function M.is_segment(value)
+    return type(value) == "string" and value:match("^[%w_.~-]+$") ~= nil and value:match("^%.+$") == nil
+end
+
 --- Fill a path template, checking every string that goes into it. Ids, slugs,
 --- languages and usernames come from Codewars replies or from the user; each
 --- must be one plain path segment of letters, digits, `_`, `-`, `.` and `~`.
@@ -20,7 +27,7 @@ function M.path(template, ...)
     for i = 1, select("#", ...) do
         local value = args[i]
         if type(value) == "string" then
-            if not value:match("^[%w_.~-]+$") or value:match("^%.+$") then
+            if not M.is_segment(value) then
                 return M.UNSAFE .. ("%q cannot be part of %s"):format(value:sub(1, 60), template)
             end
         elseif type(value) ~= "number" then

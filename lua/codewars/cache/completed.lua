@@ -1,5 +1,6 @@
 local config = require("codewars.config")
 local safe_url = require("codewars.api.safe_url")
+local safe_name = require("codewars.safe_name")
 local log = require("codewars.logger")
 local cache_utils = require("codewars.cache.utils")
 local backup = require("codewars.cache.backup")
@@ -439,6 +440,17 @@ local function look_up_rest(slugs, opts, account, warn_unsaved)
     step()
 end
 
+--- What is cached for `item`: under `key`, or under its raw slug from before slugs that cannot
+--- name a file went by the id. Only a plain path segment: an older version sent the raw slug as
+--- is, so one like "multiply?variant" fetched, and cached, another kata.
+---@param details table<string, table>
+---@param item table
+---@param key string
+---@return table?
+local function cached_for(details, item, key)
+    return details[key] or (safe_url.is_segment(item.slug) and details[item.slug]) or nil
+end
+
 --- Enrich completed kata with rank/tag details.
 ---
 --- Details cached before names were kept lack a name; `names` looks those up again.
@@ -455,9 +467,10 @@ function completed.enrich(items, cb, opts)
     local missing = {}
 
     for _, item in ipairs(items) do
-        local slug = item.slug or item.id
+        -- The id when the slug cannot name a file.
+        local slug = safe_name.kata_key(item)
         if not slug then goto continue end
-        local cached = details[slug]
+        local cached = cached_for(details, item, slug)
         if cached and (cached.name or not need_names) then
             item.rank = cached.rank
             item.tags = cached.tags
@@ -539,10 +552,11 @@ function completed.enrich(items, cb, opts)
                     end
                     local known = vim.tbl_extend("force", details, found)
                     for _, item in ipairs(items) do
-                        local s = item.slug or item.id
-                        if known[s] then
-                            item.rank = known[s].rank
-                            item.tags = known[s].tags
+                        local s = safe_name.kata_key(item)
+                        local hit = s and cached_for(known, item, s)
+                        if hit then
+                            item.rank = hit.rank
+                            item.tags = hit.tags
                         end
                     end
                     -- Before the callback, so nothing it does can stop the rest from starting.
