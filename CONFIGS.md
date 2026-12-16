@@ -88,7 +88,8 @@ folders, so a file you put there by hand is not listed. Picking a listed file
 opens it while the function still returns its path.
 The path must stay inside `storage.home`: no leading `/` or `~`, and every
 component a plain name (letters, digits, `_`, `-`, `.`; not `.` or `..`).
-It must end in `.<ext>`, so two languages never share a file.
+It must end in `<name>.<ext>`, so two languages never share a file, and
+the file can't be hidden (`.py`, `.x.py`), so `:CW unfinished` lists it.
 A function that errors, returns no path or one outside home is reported and
 the flat default is used, so it can never stop a kata from opening.
 

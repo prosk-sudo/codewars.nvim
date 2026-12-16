@@ -43,4 +43,15 @@ function M.is_rel_path(path)
     return true
 end
 
+--- True for a safe relative path (`is_rel_path`) whose last part is `<name>.<ext>` and not a hidden
+--- file (`.py`, `.x.py`), which :CW unfinished would not list; with `ext` given, it must be that one.
+---@param path any
+---@param ext string?
+---@return boolean
+function M.is_solution_path(path, ext)
+    if not M.is_rel_path(path) then return false end
+    local e = path:match("[^/]+$"):match("^[^.].*%.([A-Za-z0-9]+)$")
+    return e ~= nil and (ext == nil or e == ext)
+end
+
 return M

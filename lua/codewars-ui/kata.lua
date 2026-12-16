@@ -119,31 +119,26 @@ function Kata:_unsafe_name()
             .. "solution file."):format(vim.inspect(self.lang))
     end
     local picked = self._picked_file
-    if picked ~= nil and not (safe_name.is_file_name(picked) or self:_is_storage_path(picked)
-            or self:_is_other_lang_path(picked)) then
+    if picked ~= nil and not (safe_name.is_file_name(picked) or self:_is_storage_path(picked)) then
         return ("Invalid solution file name %s: it must be a plain file name of letters, digits, '_' and '-' "
-            .. "with an extension, or the path storage.path gives this kata, in %s."):format(
+            .. "with an extension, or the path storage.path gives this kata in a language, in %s."):format(
                 vim.inspect(picked), tostring(config.storage.home))
     end
 end
 
---- Whether `picked` is the file storage.path names for this kata, which :CW unfinished lists by its path.
+--- Whether `picked` is the file storage.path names for this kata in the language of its extension,
+--- which :CW unfinished lists by its path. Any language, as a switch keeps the picked file and
+--- _picked_file_name then ignores it; matching storage.path exactly leaves no name to guess at.
 ---@param picked any
 ---@return boolean
 function Kata:_is_storage_path(picked)
-    if type(picked) ~= "string" or not utils.get_lang(self.lang) then return false end
-    return picked == require("codewars.storage").relative(self.slug, self.lang)
-end
-
---- Whether `picked` is a safe folder path for another language, which _picked_file_name then ignores:
---- after a language switch, storage.path names a different file than the one picked.
----@param picked any
----@return boolean
-function Kata:_is_other_lang_path(picked)
-    local lang = utils.get_lang(self.lang)
-    if lang == nil or not safe_name.is_rel_path(picked) then return false end
-    local dir, base = picked:match("^(.+)/([^/]+)$")
-    return dir ~= nil and safe_name.is_file_name(base) and vim.fn.fnamemodify(base, ":e") ~= lang.ft
+    local ext = safe_name.is_solution_path(picked) and picked:match("%.([A-Za-z0-9]+)$")
+    if not ext then return false end
+    local storage = require("codewars.storage")
+    for _, lang in ipairs(config.langs) do
+        if lang.ft == ext and picked == storage.relative(self.slug, lang.slug) then return true end
+    end
+    return false
 end
 
 --- Log `_unsafe_name`'s problem and give the mount up, so no file is made and no request sent.

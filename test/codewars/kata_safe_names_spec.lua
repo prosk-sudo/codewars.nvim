@@ -376,6 +376,47 @@ describe("a file picked from a list", function()
     end
 end)
 
+-- storage.path names folder files, which :CW unfinished lists and a language switch keeps as picked:
+-- a picked path passes only when storage.path gives exactly it, in the language of its extension.
+describe("a file picked from a list with storage.path set", function()
+    local PLAIN = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end
+    local DOTTED = function(ctx) return ("kyu-6/%s/%s.v2.%s"):format(ctx.lang, ctx.slug, ctx.ext) end
+
+    before_each(function() errors = {} end)
+    after_each(function() cfg.user.storage = nil end)
+
+    local OK = {
+        { "python/valid-braces.py", "python", PLAIN, "its own language" },
+        { "python/valid-braces.py", "ruby", PLAIN, "another language, after a switch" },
+        { "kyu-6/rust/valid-braces.v2.rs", "python", DOTTED, "a name with an extra dot" },
+        { "valid-braces.py", "ruby", PLAIN, "a plain file name" },
+    }
+    for _, case in ipairs(OK) do
+        it(("passes %s on %s: %s"):format(case[1], case[2], case[4]), function()
+            cfg.user.storage = { path = case[3] }
+            assert.is_nil(Kata:new("valid-braces", case[2], { file = case[1] }):_unsafe_name())
+        end)
+    end
+
+    local REFUSED = {
+        { "a.b.rb", PLAIN, "a dotted flat name storage.path never gives" },
+        { "python/other-kata.py", PLAIN, "another kata's path" },
+        { "ruby/valid-braces.py", PLAIN, "a path for another language's folder" },
+        { "python/valid-braces.v2.py", PLAIN, "a path storage.path does not give now" },
+        { "python/../valid-braces.py", PLAIN, "a path through '..'" },
+        { "/tmp/python/valid-braces.py", PLAIN, "an absolute path" },
+        { "python/.py", function() return "python/.py" end, "a hidden file, even when storage.path says so" },
+        { ".x.py", function() return ".x.py" end, "a hidden dotted file" },
+    }
+    for _, case in ipairs(REFUSED) do
+        it(("refuses %s: %s"):format(case[1], case[3]), function()
+            cfg.user.storage = { path = case[2] }
+            local problem = Kata:new("valid-braces", "python", { file = case[1] }):_unsafe_name()
+            assert.truthy(problem and problem:find(vim.inspect(case[1]), 1, true), problem)
+        end)
+    end
+end)
+
 -- The language names the session file and the extension, so it is judged like the slug: as given.
 describe("a kata with a language that cannot name a file", function()
     before_each(function()

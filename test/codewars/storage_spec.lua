@@ -76,6 +76,15 @@ describe("storage.relative", function()
         end
     end)
 
+    it("refuses a hidden file name, which :CW unfinished would not list", function()
+        for _, ret in ipairs({ ".py", "python/.py", "..py", ".x.py", "python/.x.py" }) do
+            warnings = {}
+            cfg.user = { storage = { path = function() return ret end } }
+            assert.are.equal(tmp .. "/x.py", path_of("x", "python"), ret)
+            assert.are.equal(1, #warnings, ret)
+        end
+    end)
+
     it("falls back to the flat name and warns when the function errors", function()
         cfg.user = { storage = { path = function() error("boom") end } }
         assert.are.equal(tmp .. "/x.py", path_of("x", "python"))

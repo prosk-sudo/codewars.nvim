@@ -5,20 +5,6 @@ local safe_name = require("codewars.safe_name")
 ---@class cw.Storage
 local storage = {}
 
---- Why `rel` cannot be a path under storage.home, or nil when it can: it must
---- be relative and every component a plain name, so it never leaves home.
----@param rel string
----@return string|nil
-local function unsafe(rel)
-    if rel:sub(1, 1) == "/" or rel:sub(1, 1) == "~" then
-        return "is not relative to storage.home"
-    end
-    if not safe_name.is_rel_path(rel) then
-        return "has a part that is empty, '.', '..' or not letters, digits, '_', '-' and '.'"
-    end
-    return nil
-end
-
 --- Where the solution for `slug` in `lang_slug` lives, relative to
 --- storage.home. `storage.path`, when set, returns that path; one that
 --- errors, returns no path or one that would leave home is reported and the
@@ -38,17 +24,13 @@ function storage.relative(slug, lang_slug)
             log.warn(("storage.path failed (%s); using %s"):format(tostring(res), rel))
         elseif type(res) ~= "string" or res == "" then
             log.warn(("storage.path returned no path; using %s"):format(rel))
+        -- Without the language's extension two languages could share a file, or a folder open.
+        elseif safe_name.is_solution_path(res, lang.ft) then
+            rel = res
         else
-            local problem = unsafe(res)
-            -- Without the language's extension two languages could share a file, or a folder open.
-            if not problem and res:sub(-#lang.ft - 1) ~= "." .. lang.ft then
-                problem = ("does not end in .%s"):format(lang.ft)
-            end
-            if problem then
-                log.warn(("storage.path result %q %s; using %s"):format(res, problem, rel))
-            else
-                rel = res
-            end
+            log.warn(("storage.path result %q is not <folders>/<name>.%s inside storage.home "
+                .. "(plain names of letters, digits, '_', '-', '.'; no '..', no hidden file); using %s")
+                :format(res, lang.ft, rel))
         end
     end
 

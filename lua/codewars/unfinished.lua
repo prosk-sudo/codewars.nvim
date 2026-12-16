@@ -261,7 +261,7 @@ function M.list(completed)
         local ext = name:match("%.([A-Za-z0-9]+)$")
         local lang = ext and lang_of[ext]
         local slug = recorded_slug(name)
-        if lang and slug and name:find("/", 1, true) and safe_name.is_rel_path(name) then
+        if lang and slug and name:find("/", 1, true) and safe_name.is_solution_path(name, ext) then
             local stat = vim.loop.fs_lstat(home .. "/" .. name)
             if stat then consider(name, stat.type, slug, lang) end
         end
