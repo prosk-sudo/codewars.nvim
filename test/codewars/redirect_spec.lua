@@ -184,6 +184,37 @@ describe("api.utils redirects", function()
         assert.equals(2, #calls)
     end)
 
+    -- plenary calls back from curl's exit handler, a fast event where vim.fn (tempname for the
+    -- header file) raises E5560; the next hop must be sent from the main loop.
+    it("follows a redirect when curl calls back from a fast event", function()
+        package.loaded["codewars.api.headers"] = { get = function() return { Cookie = "s=1" } end }
+        local sync = package.loaded["plenary.curl"]
+        package.loaded["plenary.curl"] = setmetatable({}, {
+            __index = function(_, method)
+                return function(url, opts)
+                    local timer = (vim.uv or vim.loop).new_timer()
+                    timer:start(0, 0, function()
+                        timer:close()
+                        sync[method](url, opts)
+                    end)
+                end
+            end,
+        })
+        package.loaded["codewars.api.utils"] = nil
+        api_utils = require("codewars.api.utils")
+        replies = {
+            { exit = 0, status = 302, body = "", headers = { "Location: /kata/new" } },
+            { exit = 0, status = 200, body = '{"ok":true}', headers = {} },
+        }
+        local got, got_err, done
+        api_utils.get("/kata/abc", { callback = function(r, e) got, got_err, done = r, e, true end })
+        vim.wait(1000, function() return done end)
+        assert.is_true(done, "no reply: the redirect was not followed")
+        assert.is_nil(got_err)
+        assert.same({ ok = true }, got)
+        assert.equals("https://www.codewars.com/kata/new", calls[2].url)
+    end)
+
     it("gives up on a redirect loop", function()
         replies = {}
         for _ = 1, 10 do replies[#replies + 1] = { exit = 0, status = 302, body = "", headers = { "Location: /loop" } } end

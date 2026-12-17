@@ -258,7 +258,9 @@ function utils.curl(method, params)
             drop_headers()
             local next_params, refused = follow_redirect(out)
             if refused then return cb(out.body, refused) end
-            if next_params then return utils.curl(method, next_params) end
+            -- plenary calls back from curl's exit handler, a fast event: the next hop writes its
+            -- header file with vim.fn.tempname, which may only run from the main loop.
+            if next_params then return vim.schedule(function() utils.curl(method, next_params) end) end
             local res, err = utils.handle_res(out)
 
             if should_retry(err) then

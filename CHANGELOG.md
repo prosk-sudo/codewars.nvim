@@ -4,6 +4,12 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- A request that Codewars answers with a redirect no longer fails with
+  "E5560: Vimscript function "tempname" must not be called in a fast event
+  context" and leaves its caller waiting for a reply forever. The next hop
+  is now sent from the main loop.
+
 ## [0.4.1] - 2026-12-13
 
 ### Security
