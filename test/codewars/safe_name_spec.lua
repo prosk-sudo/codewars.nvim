@@ -69,3 +69,52 @@ describe("safe_name.is_file_name", function()
         assert.is_false(safe_name.is_file_name({}))
     end)
 end)
+
+describe("safe_name.is_rel_path", function()
+    it("accepts a relative path of plain parts, dots inside a name included", function()
+        for _, path in ipairs({ "x.py", "python/x.py", "kyu-6/rust/x.v2.rs", "a_b/c-d/e" }) do
+            assert.is_true(safe_name.is_rel_path(path), path)
+        end
+    end)
+
+    it("rejects an absolute path, '.', '..', an empty part and anything else", function()
+        local bad = {
+            "", "/x.py", "~/x.py", "../x.py", "a/../x.py", "./x.py", "a/./x.py", "a//x.py", "a/x.py/",
+            "a b/x.py", "a/$HOME/x.py", "a\\x.py", "x.py\n",
+        }
+        for _, path in ipairs(bad) do
+            assert.is_false(safe_name.is_rel_path(path), vim.inspect(path))
+        end
+    end)
+
+    it("rejects what is not a string", function()
+        assert.is_false(safe_name.is_rel_path(nil))
+        assert.is_false(safe_name.is_rel_path(1))
+    end)
+end)
+
+describe("safe_name.is_solution_path", function()
+    it("accepts a safe path ending in <name>.<ext>, dots in the name included", function()
+        for _, path in ipairs({ "x.py", "python/x.py", "kyu-6/rust/x.v2.rs", "a.b/x..py" }) do
+            assert.is_true(safe_name.is_solution_path(path), path)
+        end
+        assert.is_true(safe_name.is_solution_path("kyu-6/rust/x.v2.rs", "rs"))
+    end)
+
+    it("rejects a hidden file, a name without extension, another extension and an unsafe path", function()
+        local bad = {
+            ".py", "..py", ".x.py", "python/.py", "python/..py", "x", "python/x", "x.", "x.py-1",
+            "../x.py", "/x.py", "~/x.py", "a//x.py", "python/x.py/", "", ".",
+        }
+        for _, path in ipairs(bad) do
+            assert.is_false(safe_name.is_solution_path(path), vim.inspect(path))
+        end
+        assert.is_false(safe_name.is_solution_path("x.py", "rb"))
+        assert.is_false(safe_name.is_solution_path("x.pyc", "py"))
+    end)
+
+    it("rejects what is not a string", function()
+        assert.is_false(safe_name.is_solution_path(nil))
+        assert.is_false(safe_name.is_solution_path(1, "py"))
+    end)
+end)

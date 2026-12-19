@@ -50,6 +50,8 @@ describe("Kata close lifecycle", function()
     end
 
     before_each(function() pending = {} end)
+    -- Here, not at the end of a test: a failed assert would leak storage.path into the next one.
+    after_each(function() package.loaded["codewars.config"].user.storage = nil end)
 
     -- change_lang is schedule-wrapped: wait for its train.start to land.
     local function switch(kata, lang)
@@ -198,4 +200,54 @@ describe("Kata close lifecycle", function()
         assert.is_true(ok)
         assert.are.equal("python", kata.lang)
     end)
+
+    it("switches language into a storage.path folder that does not exist yet", function()
+        local cfg = package.loaded["codewars.config"]
+        cfg.user.storage = { path = function(ctx) return ("%s/%s.%s"):format(ctx.lang, ctx.slug, ctx.ext) end }
+        local kata = open("python")
+        assert.are.equal(tmp .. "/python/" .. kata.slug .. ".py", kata.file:absolute())
+        local first = kata.bufnr
+        switch(kata, "ruby")
+        pending[#pending].cb({ solutionId = "s", projectId = "p" })
+        vim.wait(200, function() return kata.bufnr ~= first end)
+        assert.are.equal(tmp .. "/ruby/" .. kata.slug .. ".rb", kata.file:absolute())
+        assert.is_true(kata.file:exists())
+        local buf = kata.bufnr
+        kata:unmount()
+        wait_gone(buf)
+    end)
+
+    local LAYOUTS = {
+        { "%s/%s.%s", "python/%s.py", "ruby/%s.rb" },
+        { "kyu-6/%s/%s.v2.%s", "kyu-6/python/%s.v2.py", "kyu-6/ruby/%s.v2.rb" },
+    }
+    for _, layout in ipairs(LAYOUTS) do
+        it(("switches language after picking a storage.path folder file (%s)"):format(layout[1]), function()
+            local cfg = package.loaded["codewars.config"]
+            cfg.user.storage = { path = function(ctx) return layout[1]:format(ctx.lang, ctx.slug, ctx.ext) end }
+            n = n + 1
+            local slug = "close-kata-" .. n
+            local picked = layout[2]:format(slug)
+            vim.fn.mkdir(vim.fs.dirname(tmp .. "/" .. picked), "p")
+            vim.fn.writefile({ "def f(x):", "    return 2" }, tmp .. "/" .. picked)
+            local kata = Kata:new(slug, "python", { file = picked })
+            kata.kata_id = "kid" .. n
+            kata.setup_code = "def f(x):\n    return x"
+            kata:create_buffer()
+            kata:autocmds()
+            table.insert(_Cw_state.katas, kata)
+            assert.are.equal(picked, kata._file_name)
+
+            local first = kata.bufnr
+            switch(kata, "ruby")
+            pending[#pending].cb({ solutionId = "s", projectId = "p" })
+            vim.wait(200, function() return kata.bufnr ~= first end)
+            assert.are.equal("ruby", kata.lang)
+            assert.are.equal(tmp .. "/" .. layout[3]:format(slug), kata.file:absolute())
+            assert.is_nil(kata:_unsafe_name())
+            local buf = kata.bufnr
+            kata:unmount()
+            wait_gone(buf)
+        end)
+    end
 end)

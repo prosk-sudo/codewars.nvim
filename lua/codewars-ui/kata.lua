@@ -119,10 +119,26 @@ function Kata:_unsafe_name()
             .. "solution file."):format(vim.inspect(self.lang))
     end
     local picked = self._picked_file
-    if picked ~= nil and not safe_name.is_file_name(picked) then
+    if picked ~= nil and not (safe_name.is_file_name(picked) or self:_is_storage_path(picked)) then
         return ("Invalid solution file name %s: it must be a plain file name of letters, digits, '_' and '-' "
-            .. "with an extension, in %s."):format(vim.inspect(picked), tostring(config.storage.home))
+            .. "with an extension, or the path storage.path gives this kata in a language, in %s."):format(
+                vim.inspect(picked), tostring(config.storage.home))
     end
+end
+
+--- Whether `picked` is the file storage.path names for this kata in the language of its extension,
+--- which :CW unfinished lists by its path. Any language, as a switch keeps the picked file and
+--- _picked_file_name then ignores it; matching storage.path exactly leaves no name to guess at.
+---@param picked any
+---@return boolean
+function Kata:_is_storage_path(picked)
+    local ext = safe_name.is_solution_path(picked) and picked:match("%.([A-Za-z0-9]+)$")
+    if not ext then return false end
+    local storage = require("codewars.storage")
+    for _, lang in ipairs(config.langs) do
+        if lang.ft == ext and picked == storage.relative(self.slug, lang.slug) then return true end
+    end
+    return false
 end
 
 --- Log `_unsafe_name`'s problem and give the mount up, so no file is made and no request sent.
@@ -161,16 +177,19 @@ function Kata:_legacy_file_name(lang)
     end
 end
 
---- The file opened when none is picked: named after the slug, or the id for legacy files.
+--- The file opened when none is picked: storage.path's if it exists, else <slug>.<ext> or the legacy id
+--- file, else storage.path's new one.
 ---@param lang table an entry from config.langs
 ---@return string
 function Kata:_default_file_name(lang)
-    local by_slug = ("%s.%s"):format(self.slug, lang.ft)
+    local home = config.storage.home
+    local rel = require("codewars.storage").relative(self.slug, self.lang)
+    if home:joinpath(rel):exists() then return rel end
+    -- A kata opened before storage.path was set keeps its flat file.
+    local flat = ("%s.%s"):format(self.slug, lang.ft)
+    if rel ~= flat and home:joinpath(flat):exists() then return flat end
     -- Older versions named the file after the kata's id; find it, or its work never shows.
-    if not config.storage.home:joinpath(by_slug):exists() then
-        return self:_legacy_file_name(lang) or by_slug
-    end
-    return by_slug
+    return self:_legacy_file_name(lang) or rel
 end
 
 --- Point self.file at this kata's solution in self.lang, seeding the starter when there
@@ -193,15 +212,18 @@ function Kata:_open_file()
         return true
     end
     local starter = self:_starter_code()
+    -- storage.path may point into a directory that does not exist yet.
+    self.file:parent():mkdir({ parents = true })
     self.file:write(starter, "w")
     unfinished.seeded(self._file_name, starter, self:_info())
     return false
 end
 
---- What :CW unfinished records: name and rank (the catalogue lacks some kata).
+--- What :CW unfinished records: name and rank (the catalogue lacks some kata), and the slug,
+--- which a file storage.path named need not carry.
 ---@return cw.KataInfo
 function Kata:_info()
-    return { name = self.name, rank_id = self.rank }
+    return { name = self.name, rank_id = self.rank, slug = self.slug }
 end
 
 ---@return string path, boolean existed
