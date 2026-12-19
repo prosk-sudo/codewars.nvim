@@ -4,6 +4,8 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 - `storage.path`: a function that decides where each solution file goes,
   given the kata's language, slug and extension, as a path inside
