@@ -119,7 +119,9 @@ describe("Kata template operations", function()
         local kata = open("def f(): pass")
 
         local want = tmp .. "/python/" .. kata.slug .. ".py"
-        assert.are.equal(want, vim.api.nvim_buf_get_name(kata.bufnr))
+        -- resolve() both sides: on macOS tempname() returns the /var/folders
+        -- symlink while the buffer name comes back as /private/var/folders.
+        assert.are.equal(vim.fn.resolve(want), vim.fn.resolve(vim.api.nvim_buf_get_name(kata.bufnr)))
         assert.are.equal(1, vim.fn.filereadable(want))
         assert.are.equal("def f(): pass", text(kata))
     end)

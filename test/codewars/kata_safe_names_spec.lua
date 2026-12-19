@@ -399,19 +399,21 @@ describe("a file picked from a list with storage.path set", function()
     end
 
     local REFUSED = {
-        { "a.b.rb", PLAIN, "a dotted flat name storage.path never gives" },
-        { "python/other-kata.py", PLAIN, "another kata's path" },
-        { "ruby/valid-braces.py", PLAIN, "a path for another language's folder" },
-        { "python/valid-braces.v2.py", PLAIN, "a path storage.path does not give now" },
-        { "python/../valid-braces.py", PLAIN, "a path through '..'" },
-        { "/tmp/python/valid-braces.py", PLAIN, "an absolute path" },
-        { "python/.py", function() return "python/.py" end, "a hidden file, even when storage.path says so" },
-        { ".x.py", function() return ".x.py" end, "a hidden dotted file" },
+        { "a.b.rb", "python", PLAIN, "a dotted flat name storage.path never gives" },
+        { "python/other-kata.py", "python", PLAIN, "another kata's path" },
+        { "python/other-kata.py", "ruby", PLAIN, "another kata's path, after a switch" },
+        { "kyu-6/python/other-kata.v2.py", "ruby", DOTTED, "another kata's dotted path, after a switch" },
+        { "ruby/valid-braces.py", "python", PLAIN, "a path for another language's folder" },
+        { "python/valid-braces.v2.py", "python", PLAIN, "a path storage.path does not give now" },
+        { "python/../valid-braces.py", "python", PLAIN, "a path through '..'" },
+        { "/tmp/python/valid-braces.py", "python", PLAIN, "an absolute path" },
+        { "python/.py", "python", function() return "python/.py" end, "a hidden file, even when storage.path says so" },
+        { ".x.py", "python", function() return ".x.py" end, "a hidden dotted file" },
     }
     for _, case in ipairs(REFUSED) do
-        it(("refuses %s: %s"):format(case[1], case[3]), function()
-            cfg.user.storage = { path = case[2] }
-            local problem = Kata:new("valid-braces", "python", { file = case[1] }):_unsafe_name()
+        it(("refuses %s on %s: %s"):format(case[1], case[2], case[4]), function()
+            cfg.user.storage = { path = case[3] }
+            local problem = Kata:new("valid-braces", case[2], { file = case[1] }):_unsafe_name()
             assert.truthy(problem and problem:find(vim.inspect(case[1]), 1, true), problem)
         end)
     end

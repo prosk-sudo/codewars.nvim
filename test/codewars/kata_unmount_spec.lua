@@ -50,6 +50,8 @@ describe("Kata close lifecycle", function()
     end
 
     before_each(function() pending = {} end)
+    -- Here, not at the end of a test: a failed assert would leak storage.path into the next one.
+    after_each(function() package.loaded["codewars.config"].user.storage = nil end)
 
     -- change_lang is schedule-wrapped: wait for its train.start to land.
     local function switch(kata, lang)
@@ -210,7 +212,6 @@ describe("Kata close lifecycle", function()
         vim.wait(200, function() return kata.bufnr ~= first end)
         assert.are.equal(tmp .. "/ruby/" .. kata.slug .. ".rb", kata.file:absolute())
         assert.is_true(kata.file:exists())
-        cfg.user.storage = nil
         local buf = kata.bufnr
         kata:unmount()
         wait_gone(buf)
@@ -244,7 +245,6 @@ describe("Kata close lifecycle", function()
             assert.are.equal("ruby", kata.lang)
             assert.are.equal(tmp .. "/" .. layout[3]:format(slug), kata.file:absolute())
             assert.is_nil(kata:_unsafe_name())
-            cfg.user.storage = nil
             local buf = kata.bufnr
             kata:unmount()
             wait_gone(buf)

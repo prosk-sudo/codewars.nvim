@@ -117,16 +117,25 @@ describe("config.validate", function()
         end)
     end)
 
-    it("runs setup with storage.path a function, expanding only the directories", function()
-        -- setup() writes into config.storage itself, so keep its fields, not the table.
-        local saved_home, saved_cache = config.storage.home, config.storage.cache
-        local dir = vim.fn.tempname()
-        local fn = function(ctx) return ctx.lang .. "/" .. ctx.slug .. "." .. ctx.ext end
-        config.apply({ storage = { home = dir .. "/home", cache = dir .. "/cache", path = fn } })
-        assert.has_no.errors(function() config.setup() end)
-        assert.are.equal(fn, config.user.storage.path)
-        assert.are.equal(dir .. "/home", config.storage.home:absolute())
-        config.storage.home, config.storage.cache = saved_home, saved_cache
-        vim.fn.delete(dir, "rf")
+    describe("setup with storage.path a function", function()
+        -- setup() writes into config.storage itself, so keep its fields, not the table; restored in
+        -- after_each so a failed assert leaks no storage.home into the tests after it.
+        local saved_home, saved_cache, dir
+        before_each(function()
+            saved_home, saved_cache = config.storage.home, config.storage.cache
+            dir = vim.fn.tempname()
+        end)
+        after_each(function()
+            config.storage.home, config.storage.cache = saved_home, saved_cache
+            vim.fn.delete(dir, "rf")
+        end)
+
+        it("runs, expanding only the directories", function()
+            local fn = function(ctx) return ctx.lang .. "/" .. ctx.slug .. "." .. ctx.ext end
+            config.apply({ storage = { home = dir .. "/home", cache = dir .. "/cache", path = fn } })
+            assert.has_no.errors(function() config.setup() end)
+            assert.are.equal(fn, config.user.storage.path)
+            assert.are.equal(dir .. "/home", config.storage.home:absolute())
+        end)
     end)
 end)
