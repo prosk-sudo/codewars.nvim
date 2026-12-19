@@ -324,6 +324,21 @@ describe("unfinished", function()
         assert.is_false(entries[1].checked)
     end)
 
+    it("treats a record entry it cannot use as nothing on record, and records over it", function()
+        -- A list, or an entry without a table of starters: hand-edited, or from some other tool.
+        for _, json in ipairs({ "[{}]", '[{"prints":[]}]', '{"multiply.py":5}', '{"multiply.py":{"prints":5}}' }) do
+            vim.fn.writefile({ json }, tmp .. "/.seeded.json")
+            file("multiply.py", STUB)
+            local ok, entries = pcall(unfinished.list, {})
+            assert.is_true(ok, json .. ": " .. tostring(entries))
+            assert.are.equal(1, #entries, json)
+            assert.is_false(entries[1].checked, json)
+
+            assert.has_no.errors(function() unfinished.seeded("multiply.py", STUB) end, json)
+            assert.are.same({}, listed(), json)
+        end
+    end)
+
     describe("a file storage.path put in a folder", function()
         local function nested(name, text)
             vim.fn.mkdir(vim.fn.fnamemodify(tmp .. "/" .. name, ":h"), "p")

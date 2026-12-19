@@ -75,9 +75,10 @@ local function load()
     if type(data) ~= "table" then return {} end
     for file_name, rec in pairs(data) do
         -- Early records were a bare list of fingerprints.
-        if type(rec) == "table" and rec.prints == nil then
-            data[file_name] = { prints = rec }
-        end
+        if type(rec) == "table" and rec.prints == nil then rec = { prints = rec } end
+        -- Anything else but a file name with a list of starters (`[{}]`, a hand edit) is not on record.
+        local usable = type(file_name) == "string" and type(rec) == "table" and type(rec.prints) == "table"
+        data[file_name] = usable and rec or nil
     end
     return data
 end
