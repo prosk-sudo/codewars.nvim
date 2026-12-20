@@ -64,8 +64,9 @@ storage = {
 
 ### Choosing the file path
 
-`storage.path` receives `ctx` with `lang` (language slug), `slug` (kata slug)
-and `ext` (file extension) and returns a path relative to `storage.home`.
+`storage.path` receives `ctx` with `lang` (language slug), `slug` (kata slug,
+or the kata's id when its slug can't be a file name) and `ext` (file
+extension) and returns a path relative to `storage.home`.
 Missing directories are created. For example, one folder per
 language in a solutions repo:
 

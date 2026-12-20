@@ -8,6 +8,7 @@ Run `:CW help` inside Neovim for a quick reference.
 |---|---|
 | `:CW train <title\|slug\|url> [language]` | Open a kata by title (as the site shows it, e.g. "Unique In Order"), slug, or URL. A trailing word that names a language is the language; quote a two-word title (`"Learn Python"`, `"Sum Squares"`) so its second word is not read as one |
 | `:CW random [language]` | Open a random kata |
+| `:CW next [language] [kyu]` | Open the next unsolved kata the filters you last chose in `:CW list` would show, without the picker. Either argument overrides them for this call, in either order: `:CW next 6`, `:CW next rust 6`, `:CW next 8,7`. Inside a kata it stays in that kata's language unless you name another. It skips kata you have solved or already have open, so running it again moves on |
 | `:CW focus [language] [category]` | Choose Today's Focus. `fundamentals`, `rank_up`, `practice_and_repeat`, `beta` use the server-side trainer; `random` picks locally from the cached problem list. No args opens the pickers; re-running returns the same kata until you solve or skip it |
 | `:CW focus skip` | Skip the current focus kata and open the next one (uses the last `:CW focus` language + category) |
 | `:CW recent [language]` | Reopen the kata you opened last, in the language you last used or the one given (an error if the kata lacks it); one still open in a tab is brought forward. Also Menu > Katas > Reopen Last Kata (`r`) |
@@ -20,10 +21,9 @@ Run `:CW help` inside Neovim for a quick reference.
 
 | Command | Description |
 |---|---|
-| `:CW list [difficulty=8,7] [order=…]` | Browse kata with filters. `difficulty=` takes kyu numbers and becomes the picker's rank filter (one rank or a set — `Ctrl-d` can widen it back to all); `order=` is one of `shuffle`, `name`, `satisfaction`, `hardest`, `easiest` — `<Tab>` completes both. Without arguments the picker keeps the filters you last chose in its menus |
-| `:CW completed` | Browse completed kata |
 | `:CW list [difficulty=8,7] [order=…]` | Browse kata with filters (telescope). `difficulty=` takes kyu numbers and becomes the picker's rank filter (one rank or a set — `Ctrl-d` can widen it back to all); `order=` is one of `shuffle`, `name`, `satisfaction`, `hardest`, `easiest` — `<Tab>` completes both. Without arguments the picker keeps the filters you last chose in its menus |
 | `:CW completed` | Browse completed kata, most recently completed first (telescope) |
+| `:CW unfinished` | Browse kata you started and never submitted, most recently changed first. Picking one opens the file you picked, in the language you were writing it in |
 | `:CW solutions` | View community solutions for current kata, with Best Practices / Clever counts and comments. In the popup: `1`–`0`, `]`/`[` page through solutions, `gb` / `gv` vote Best Practices / Clever (again to retract), `c` toggles the comment pane, `<Tab>` switches pane, `q` closes |
 | `:CW leaderboard [category]` | Top 500 leaderboard: `overall`, `kata` (completed), `authored`, `ranks`. No args opens the category picker; also in the menu under `l` |
 | `:CW kumite` | Browse Freestyle Sparring (kumite): server-paged picker (`Ctrl-n`/`Ctrl-p` page, `Ctrl-g` go to page, `Ctrl-l` language). Menu `m`; works signed out |
