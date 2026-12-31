@@ -40,4 +40,16 @@ function M.solved_in(lookup, key, lang)
     return langs ~= nil and langs[lang] == true
 end
 
+--- The slugs and ids solved in `lang`, as a set.
+---@param lookup cw.CompletedLookup
+---@param lang string language slug
+---@return table<string, boolean>
+function M.solved_keys(lookup, lang)
+    local keys = {}
+    for key in pairs(lookup) do
+        if M.solved_in(lookup, key, lang) then keys[key] = true end
+    end
+    return keys
+end
+
 return M

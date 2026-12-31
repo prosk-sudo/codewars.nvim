@@ -24,6 +24,12 @@ All notable changes to codewars.nvim are documented here.
   others). The outline is a different shape, so the two marks also differ in
   vim.ui.select (`picker.provider = "select"`, or unset without telescope
   installed), which gets plain text.
+- `:CW next` now skips only the kata you have solved in the language it is
+  about to open, plus the ones you already have open. It skipped a kata
+  solved in any language, so one you had finished in Python was passed over
+  by `:CW next rust` too. A kata solved only in other languages, or a kata
+  the completed list names no language for, is no longer skipped for that;
+  the language, kyu and open-kata rules still apply to it.
 
 ## [0.5.0] - 2026-12-20
 

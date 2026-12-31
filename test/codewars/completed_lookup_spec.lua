@@ -1,5 +1,5 @@
 -- cache.completed_lookup: building the lookup from the completed list, and asking whether a kata is
--- in it, or solved in a language.
+-- in it, solved in a language, and which of them are.
 describe("cache.completed_lookup", function()
     local lookup_mod = require("codewars.cache.completed_lookup")
 
@@ -51,6 +51,17 @@ describe("cache.completed_lookup", function()
             })
             assert.is_true(lookup_mod.solved_in(lookup, "twice", "python"))
             assert.is_true(lookup_mod.solved_in(lookup, "twice", "rust"))
+        end)
+    end)
+
+    describe("solved_keys", function()
+        it("holds the slug and id of each kata solved in that language", function()
+            local keys = lookup_mod.solved_keys(lookup_mod.build(items), "python")
+            assert.are.same({ ["valid-braces"] = true, [HEX] = true }, keys)
+        end)
+
+        it("leaves out kata solved only in other languages or in none known", function()
+            assert.are.same({}, lookup_mod.solved_keys(lookup_mod.build(items), "go"))
         end)
     end)
 

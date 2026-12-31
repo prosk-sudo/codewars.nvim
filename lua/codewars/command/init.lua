@@ -56,7 +56,7 @@ function cmd._help_lines()
         { "TRAINING",       "" },
         { "train <slug> [lang]", "Open a kata by title, slug or URL" },
         { "random [lang]",  "Open a random kata" },
-        { "next [lang] [kyu]", "Next unsolved kata matching your list filters" },
+        { "next [lang] [kyu]", "Next kata unsolved in its language, by your list's sort and kyu" },
         { "focus [lang] [category]", "Choose Today's Focus (re-run returns the same kata)" },
         { "focus skip", "Skip the current focus kata and open the next" },
         { "recent [lang]",  "Reopen the kata you opened last" },
@@ -750,14 +750,13 @@ function cmd.random(options)
     open_random_kata(lang)
 end
 
---- What :CW next passes over: kata already solved, and kata already open.
---- next is also how you skip one, and serving the open kata again would
---- only switch back to its own tab -- with a fixed sort, every time.
+--- Skipped by :CW next: kata solved in `lang`, and kata already open, since
+--- serving an open one again only switches to its tab and never moves on.
 ---@param completed cw.CompletedLookup
+---@param lang string the language next is about to open
 ---@return table<string, boolean>
-local function next_skip_set(completed)
-    local skip = {}
-    for key in pairs(completed) do skip[key] = true end
+local function next_skip_set(completed, lang)
+    local skip = require("codewars.cache.completed_lookup").solved_keys(completed, lang)
     for _, tab in ipairs(require("codewars.utils").kata_tabs()) do
         if tab.kata.slug then skip[tab.kata.slug] = true end
         if tab.kata.kata_id then skip[tab.kata.kata_id] = true end
@@ -765,15 +764,9 @@ local function next_skip_set(completed)
     return skip
 end
 
---- :CW next [lang] [kyu] -- the first unsolved kata the list would show,
---- without the picker. `focus` is Codewars' curated queue; this is your own
---- slice of the catalogue, read from the filters last chosen in the list
---- menus. Either argument overrides for this call only, in either order: a
---- token of digits and commas is a kyu, anything else is a language.
----
---- Inside a kata its language wins over the list's: "another" after a
---- submit means another in the language just solved in, and a kata opened
---- by :CW train or :CW focus need not share the list's.
+--- :CW next [lang] [kyu] -- the first kata you have not solved in that language
+--- from the filters last chosen in the list menus. An argument overrides them
+--- for this call, in either order: digits and commas are a kyu, else a language.
 function cmd.next(options)
     local utils = require("codewars.utils")
     utils.auth_guard()
@@ -781,6 +774,8 @@ function cmd.next(options)
     local picker = require("codewars.picker")
     local sel = picker.current_filters()
     local here = utils.kata_in_tab()
+    -- A kata's own language wins: "another" after a submit means the language just solved
+    -- in, and :CW train or :CW focus can open a kata in a language the list is not on.
     sel.lang = (here and here.lang) or sel.lang or config.lang
 
     for _, tok in ipairs(options._positional or {}) do
@@ -804,7 +799,7 @@ function cmd.next(options)
 
     picker.with_completed(function(completed)
         local slice = require("codewars.picker.select")
-        local item = slice.next(items, sel, next_skip_set(completed))
+        local item = slice.next(items, sel, next_skip_set(completed, sel.lang))
         if not item then
             return log.info(("Nothing unsolved left for %s at %s — :CW list to widen the filters.")
                 :format(sel.lang, slice.rank_label(sel.rank)))

@@ -81,17 +81,58 @@ describe(":CW next", function()
         assert.are.same({ { slug = "a8", lang = "python" } }, mounted)
     end)
 
-    it("skips what you have already solved", function()
-        solved({ { slug = "a8" } })
+    it("skips what you have already solved in the language it opens", function()
+        solved({ { slug = "a8", completedLanguages = { "python" } } })
         cmd.next({})
         assert.are.equal("b8", mounted[1].slug)
+    end)
+
+    -- Codewars counts completion per language: solving a kata in Python
+    -- leaves it unsolved in Rust.
+    it("does not skip a kata you solved only in another language", function()
+        solved({ { slug = "a8", completedLanguages = { "rust" } } })
+        cmd.next({})
+        assert.are.same({ { slug = "a8", lang = "python" } }, mounted)
+    end)
+
+    it("does not skip a kata solved in python when you ask for rust", function()
+        solved({ { slug = "c6", completedLanguages = { "python" } } })
+        cmd.next({ _positional = { "rust", "6" } })
+        assert.are.same({ { slug = "c6", lang = "rust" } }, mounted)
+    end)
+
+    it("skips a kata solved in the language you ask for", function()
+        solved({ { slug = "c6", completedLanguages = { "rust" } } })
+        cmd.next({ _positional = { "rust", "6" } })
+        assert.are.same({}, mounted)
+        assert.truthy((last_said("info") or ""):find("rust", 1, true))
+    end)
+
+    -- An entry that names no language is solved, but not known to be solved here.
+    it("does not skip a kata whose completed entry has an empty language list", function()
+        solved({ { slug = "a8", completedLanguages = { "python" } }, { slug = "b8", completedLanguages = {} } })
+        cmd.next({})
+        assert.are.equal("b8", mounted[1].slug)
+    end)
+
+    it("does not skip a kata whose completed entry has no language list", function()
+        solved({ { slug = "a8", completedLanguages = { "python" } }, { slug = "b8" } })
+        cmd.next({})
+        assert.are.equal("b8", mounted[1].slug)
+    end)
+
+    it("inside a kata, skips what you solved in that kata's language", function()
+        utils.kata_in_tab = function() return { lang = "rust" } end
+        solved({ { slug = "d7", completedLanguages = { "rust" } }, { slug = "c6", completedLanguages = { "python" } } })
+        cmd.next({})
+        assert.are.same({ slug = "c6", lang = "rust" }, mounted[1])
     end)
 
     -- The catalogue names a kata by its id; the completed list has its real slug as well.
     it("matches a solved kata by its id when the catalogue row has no real slug", function()
         local hex = "5277c8a221e209d3f6000b56"
         items[1] = { slug = hex, id = hex, rank_id = -8, languages = { "python" } }
-        solved({ { slug = "real-slug", id = hex } })
+        solved({ { slug = "real-slug", id = hex, completedLanguages = { "python" } } })
         cmd.next({})
         assert.are.equal("b8", mounted[1].slug)
     end)
@@ -100,6 +141,15 @@ describe(":CW next", function()
     -- want. Serving the open one again only switched back to its own tab,
     -- so with any fixed sort there was no getting past it.
     it("passes over kata you already have open, so running it again moves on", function()
+        utils.kata_tabs = function()
+            return { { tabpage = 1, kata = { slug = "a8", lang = "python" } } }
+        end
+        cmd.next({})
+        assert.are.equal("b8", mounted[1].slug)
+    end)
+
+    it("still passes over an open kata that you solved only in another language", function()
+        solved({ { slug = "a8", completedLanguages = { "rust" } } })
         utils.kata_tabs = function()
             return { { tabpage = 1, kata = { slug = "a8", lang = "python" } } }
         end
@@ -164,7 +214,10 @@ describe(":CW next", function()
     end)
 
     it("accepts a list of kyu like the list command does", function()
-        solved({ { slug = "a8" }, { slug = "b8" } })
+        solved({
+            { slug = "a8", completedLanguages = { "python" } },
+            { slug = "b8", completedLanguages = { "python" } },
+        })
         cmd.next({ _positional = { "8,6" } })
         assert.are.equal("c6", mounted[1].slug)
     end)
@@ -177,7 +230,11 @@ describe(":CW next", function()
     end)
 
     it("says so when nothing unsolved is left, naming the slice", function()
-        solved({ { slug = "a8" }, { slug = "b8" }, { slug = "c6" } })
+        solved({
+            { slug = "a8", completedLanguages = { "python" } },
+            { slug = "b8", completedLanguages = { "python" } },
+            { slug = "c6", completedLanguages = { "python" } },
+        })
         cmd.next({})
         assert.are.same({}, mounted)
         local m = last_said("info")
