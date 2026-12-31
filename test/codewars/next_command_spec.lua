@@ -2,6 +2,7 @@
 -- picker. `focus` is Codewars' curated queue; this is your own slice of the
 -- catalogue, read from the filters you last chose in the list menus.
 describe(":CW next", function()
+    local lookup_mod = require("codewars.cache.completed_lookup")
     local cmd, config, utils
     local mounted, said, filters, completed, items
     local real_picker, real_problemlist, real_kata, real_logger, real_guard, real_kata_in_tab, real_kata_tabs
@@ -14,7 +15,7 @@ describe(":CW next", function()
             { slug = "c6", rank_id = -6, languages = { "python", "rust" } },
             { slug = "d7", rank_id = -7, languages = { "rust" } },
         }
-        completed = {}
+        completed = lookup_mod.build({})
         filters = { lang = "python", rank = nil, sort = "easiest" }
 
         real_picker = package.loaded["codewars.picker"]
@@ -64,6 +65,11 @@ describe(":CW next", function()
         package.loaded["codewars.command"] = nil
     end)
 
+    --- What the completed list holds, as `with_completed` hands it out.
+    local function solved(entries)
+        completed = lookup_mod.build(entries)
+    end
+
     local function last_said(level)
         for i = #said, 1, -1 do
             if said[i].level == level then return said[i].msg end
@@ -76,7 +82,16 @@ describe(":CW next", function()
     end)
 
     it("skips what you have already solved", function()
-        completed = { a8 = true }
+        solved({ { slug = "a8" } })
+        cmd.next({})
+        assert.are.equal("b8", mounted[1].slug)
+    end)
+
+    -- The catalogue names a kata by its id; the completed list has its real slug as well.
+    it("matches a solved kata by its id when the catalogue row has no real slug", function()
+        local hex = "5277c8a221e209d3f6000b56"
+        items[1] = { slug = hex, id = hex, rank_id = -8, languages = { "python" } }
+        solved({ { slug = "real-slug", id = hex } })
         cmd.next({})
         assert.are.equal("b8", mounted[1].slug)
     end)
@@ -149,7 +164,7 @@ describe(":CW next", function()
     end)
 
     it("accepts a list of kyu like the list command does", function()
-        completed = { a8 = true, b8 = true }
+        solved({ { slug = "a8" }, { slug = "b8" } })
         cmd.next({ _positional = { "8,6" } })
         assert.are.equal("c6", mounted[1].slug)
     end)
@@ -162,7 +177,7 @@ describe(":CW next", function()
     end)
 
     it("says so when nothing unsolved is left, naming the slice", function()
-        completed = { a8 = true, b8 = true, c6 = true }
+        solved({ { slug = "a8" }, { slug = "b8" }, { slug = "c6" } })
         cmd.next({})
         assert.are.same({}, mounted)
         local m = last_said("info")

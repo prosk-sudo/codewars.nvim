@@ -1,0 +1,33 @@
+---@alias cw.CompletedLookup table<string, table<string, boolean>> solved kata by slug and by id -> the languages it is solved in
+
+--- What the completed list says is solved, looked up by a kata's slug or id.
+---@class cw.Cache.CompletedLookup
+local M = {}
+
+--- Each kata goes under its slug and its id (a catalogue row has the id for both). A slug or id
+--- listed twice gets the languages of both entries; an entry naming none gets an empty set.
+---@param items table[] completed items, as `cache.completed` stores them
+---@return cw.CompletedLookup
+function M.build(items)
+    local lookup = {}
+    for _, item in ipairs(items) do
+        local langs = {}
+        if type(item.completedLanguages) == "table" then
+            for _, lang in pairs(item.completedLanguages) do langs[lang] = true end
+        end
+        for _, key in pairs({ slug = item.slug, id = item.id }) do
+            lookup[key] = vim.tbl_extend("force", lookup[key] or {}, langs)
+        end
+    end
+    return lookup
+end
+
+--- Is the kata solved in any language, or none the list names?
+---@param lookup cw.CompletedLookup
+---@param key string slug or id
+---@return boolean
+function M.is_solved(lookup, key)
+    return lookup[key] ~= nil
+end
+
+return M

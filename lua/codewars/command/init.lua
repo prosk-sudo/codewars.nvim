@@ -753,10 +753,11 @@ end
 --- What :CW next passes over: kata already solved, and kata already open.
 --- next is also how you skip one, and serving the open kata again would
 --- only switch back to its own tab -- with a fixed sort, every time.
----@param completed table<string, boolean> solved slugs and ids
+---@param completed cw.CompletedLookup
 ---@return table<string, boolean>
 local function next_skip_set(completed)
-    local skip = vim.tbl_extend("force", {}, completed)
+    local skip = {}
+    for key in pairs(completed) do skip[key] = true end
     for _, tab in ipairs(require("codewars.utils").kata_tabs()) do
         if tab.kata.slug then skip[tab.kata.slug] = true end
         if tab.kata.kata_id then skip[tab.kata.kata_id] = true end
