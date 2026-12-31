@@ -3,25 +3,10 @@ local slice = require("codewars.picker.select")
 local log = require("codewars.logger")
 local safe_name = require("codewars.safe_name")
 local theme = require("codewars.theme")
+local completed_lookup = require("codewars.cache.completed_lookup")
 
 ---@class cw.Picker
 local picker = {}
-
--- Cached completed set (rebuilt per picker session)
-local _completed_set = nil
-
-function picker.invalidate_completed_cache()
-    _completed_set = nil
-end
-
-local function build_completed_set(items)
-    local set = {}
-    for _, item in ipairs(items) do
-        if item.slug then set[item.slug] = true end
-        if item.id then set[item.id] = true end
-    end
-    return set
-end
 
 --- Run `cb` with the completed kata, fetched first if none, else cached while a stale list
 --- refreshes. On `err`, `items` is only what is on disk. `opts.fetched_only` fetches unless a
@@ -42,7 +27,6 @@ local function ensure_completed_items(cb, opts)
     if needs_fetch and signed_in then
         log.info("Fetching completed kata...")
         return completed_cache.update(function(fetched_items, err)
-            picker.invalidate_completed_cache()
             -- The fetched list, not the disk: a failed save may leave the old list
             -- or a damaged file there.
             vim.schedule(function() cb(fetched_items, err) end)
@@ -50,18 +34,15 @@ local function ensure_completed_items(cb, opts)
     end
     cb(items)
     if is_stale and signed_in then
-        completed_cache.update(function()
-            picker.invalidate_completed_cache()
-        end)
+        completed_cache.update()
     end
 end
 
---- The same, as a set of completed slugs and ids.
----@param cb fun(set: table<string, boolean>)
-local function ensure_completed_set(cb)
+--- The same, as a lookup of the kata solved, by slug and id.
+---@param cb fun(lookup: cw.CompletedLookup)
+local function ensure_completed_lookup(cb)
     ensure_completed_items(function(items)
-        _completed_set = build_completed_set(items)
-        cb(_completed_set)
+        cb(completed_lookup.build(items))
     end)
 end
 
@@ -81,13 +62,21 @@ local function rank_str(rank_name)
     return string.format("%-5s", rank_name)
 end
 
-local function status_icon(slug, completed_set)
-    if completed_set[slug] then
-        local icons = require("codewars.icons").get()
-        return { icons.completed, "codewars_completed" }
-    else
+--- The mark for a kata: the bright checkmark when it is solved in `lang`, the outlined grey one
+--- when it is solved only in other languages (or in none the list knows), blank when unsolved.
+---@param slug string
+---@param completed cw.CompletedLookup
+---@param lang string? the language the list judges by
+---@return { [1]: string, [2]: string } glyph and highlight group
+local function status_icon(slug, completed, lang)
+    if not completed_lookup.is_solved(completed, slug) then
         return { " ", "codewars_normal" }
     end
+    local icons = require("codewars.icons").get()
+    if completed_lookup.solved_in(completed, slug, lang) then
+        return { icons.completed, "codewars_completed" }
+    end
+    return { icons.completed_other, "codewars_completed_other" }
 end
 
 local problemlist_utils = require("codewars.cache.problemlist_utils")
@@ -145,14 +134,14 @@ picker._sort_items = slice.sort_items
 --- Show a telescope picker for a list of kata items.
 ---@param items table[]
 ---@param title string
----@param completed_set table<string, boolean>
+---@param completed cw.CompletedLookup
 ---@param initial? { sort_key?: string, rank_filter?: integer|false } state the
 --- caller asks for up front (`:CW list order=… difficulty=…`). It seeds THIS
 --- picker's sort / rank filter in place of the remembered ones, so its menus
 --- show what was asked for; the remembered state only changes when the user
 --- touches a menu (save_state), never from a caller, so other list views are
 --- not affected. rank_filter = false means "All ranks" explicitly.
-function picker._show_kata_list(items, title, completed_set, initial)
+function picker._show_kata_list(items, title, completed, initial)
     local use_select = dropdown.provider() == "select"
     -- Memoized telescope table lives in picker.dropdown; shared error path.
     local t
@@ -211,7 +200,7 @@ function picker._show_kata_list(items, title, completed_set, initial)
         Kata:new(slug, lang):mount()
     end
 
-    --- Text columns of a kata row, shared by both backends.
+    --- The columns of a kata row, shared by both backends.
     local function kata_columns(item)
         local rid = slice.rank_of(item)
         local rname = item.rank_name or (item.rank and item.rank.name) or ""
@@ -235,6 +224,7 @@ function picker._show_kata_list(items, title, completed_set, initial)
             rname = rname,
             hl = rank_hl_from_id(rid),
             slug = slug,
+            status = status_icon(slug, completed, judge_lang),
             warn_icon = lang_available and " " or "\u{f0205}",
             display_name = display_name,
         }
@@ -309,7 +299,7 @@ function picker._show_kata_list(items, title, completed_set, initial)
             value = item,
             display = function()
                 return displayer({
-                    status_icon(c.slug, completed_set),
+                    c.status,
                     { rank_icon(c.rid), c.hl },
                     { rank_str(c.rname), c.hl },
                     { c.warn_icon, "codewars_error" },
@@ -516,7 +506,7 @@ function picker._show_kata_list(items, title, completed_set, initial)
                 if item._control then return item.label end
                 local c = kata_columns(item)
                 return table.concat({
-                    status_icon(c.slug, completed_set)[1],
+                    c.status[1],
                     rank_icon(c.rid),
                     rank_str(c.rname),
                     c.warn_icon,
@@ -570,8 +560,8 @@ function picker.problems(opts)
             if err then return log.err(err) end
             if not results or #results == 0 then return log.warn("No kata found") end
 
-            ensure_completed_set(function(completed_set)
-                picker._show_kata_list(results, "Select a Question", completed_set, initial)
+            ensure_completed_lookup(function(completed)
+                picker._show_kata_list(results, "Select a Question", completed, initial)
             end)
         end)
         return
@@ -584,8 +574,8 @@ function picker.problems(opts)
     problemlist.refresh_if_stale()
 
     if cached then
-        ensure_completed_set(function(completed_set)
-            picker._show_kata_list(cached, "Select a Question", completed_set, initial)
+        ensure_completed_lookup(function(completed)
+            picker._show_kata_list(cached, "Select a Question", completed, initial)
         end)
     else
         -- A full build takes minutes. Pressing the key again while it runs
@@ -615,8 +605,8 @@ function picker.problems(opts)
                 -- the fragment as the whole catalogue.
                 log.warn(("Showing %d kata fetched before the build stopped — run :CW cache update to continue it"):format(#shown))
             end
-            ensure_completed_set(function(completed_set)
-                picker._show_kata_list(items, "Select a Question", completed_set, initial)
+            ensure_completed_lookup(function(completed)
+                picker._show_kata_list(items, "Select a Question", completed, initial)
             end)
         end)
     end
@@ -629,8 +619,8 @@ local function show_enriched(data, initial)
         -- The account changed or the cache was cleared: do not show this list.
         if err then return log.warn(tostring(err.msg or "Could not fetch kata details")) end
         vim.schedule(function()
-            ensure_completed_set(function(completed_set)
-                picker._show_kata_list(enriched, "Select a Question", completed_set, initial)
+            ensure_completed_lookup(function(completed)
+                picker._show_kata_list(enriched, "Select a Question", completed, initial)
             end)
         end)
     end)
@@ -1462,13 +1452,11 @@ function picker.current_filters()
     }
 end
 
---- Run `cb` with the completed set, as the list does: fetched first when
---- there is none yet, otherwise served as cached while a stale one refreshes
---- in the background. A kata solved here is marked at once; one solved on
---- the website shows up from the next call after that refresh.
----@param cb fun(completed: table<string, boolean>)
+--- Run `cb` with the completed lookup. Signed in, it is fetched first if none is cached,
+--- else as cached while a stale one refreshes; signed out, it is only what is cached.
+---@param cb fun(completed: cw.CompletedLookup)
 function picker.with_completed(cb)
-    ensure_completed_set(cb)
+    ensure_completed_lookup(cb)
 end
 
 return picker

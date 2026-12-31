@@ -53,6 +53,20 @@ describe("Runner", function()
     end)
 
     describe("submit success path", function()
+        local real_command, real_picker, real_picker_preload
+
+        -- The specs below swap these modules in, and restore them here so a failing
+        -- assertion cannot leave a stub behind.
+        before_each(function()
+            real_command = package.loaded["codewars.command"]
+            real_picker, real_picker_preload = package.loaded["codewars.picker"], package.preload["codewars.picker"]
+        end)
+
+        after_each(function()
+            package.loaded["codewars.command"] = real_command
+            package.loaded["codewars.picker"], package.preload["codewars.picker"] = real_picker, real_picker_preload
+        end)
+
         local function submit_kata(rank)
             return {
                 last_attempt_success = true,
@@ -71,7 +85,6 @@ describe("Runner", function()
             }
             package.loaded["codewars.api.urls"] = { finalize = "/x/%s/%s", base = "" }
             package.loaded["codewars.cache.completed"] = { mark = function() end }
-            package.loaded["codewars.picker"] = { invalidate_completed_cache = function() end }
             package.loaded["codewars-ui.renderer.menu"] = { refresh_stats = function() end }
             local captured
             package.loaded["codewars.api.solutions"] = {
@@ -104,7 +117,6 @@ describe("Runner", function()
             }
             package.loaded["codewars.api.urls"] = { finalize = "/x/%s/%s", base = "" }
             package.loaded["codewars.cache.completed"] = { mark = function() end }
-            package.loaded["codewars.picker"] = { invalidate_completed_cache = function() end }
             package.loaded["codewars-ui.renderer.menu"] = { refresh_stats = function() end }
             package.loaded["codewars.api.solutions"] = { fetch = function() end }
             local saved_command = package.loaded["codewars.command"]
@@ -150,6 +162,26 @@ describe("Runner", function()
                 end
             end
             assert.is_true(hinted, "no finalize message mentioned :CW next: " .. vim.inspect(infos))
+        end)
+
+        -- Loading the picker copies config.lang into its remembered language filter,
+        -- so a submit must not load it just to refresh something.
+        it("does not load the picker", function()
+            local restore = stub_finalize_deps(function() end)
+            local marked = 0
+            package.loaded["codewars.cache.completed"] = { mark = function() marked = marked + 1 end }
+            local loaded = false
+            package.loaded["codewars.picker"] = nil
+            package.preload["codewars.picker"] = function() loaded = true; return {} end
+
+            local kata = submit_kata(-7)
+            Runner:init(kata):handle("submit")
+
+            restore()
+            -- Confirms the submit reached recording the solve, not that it returned early.
+            assert.is_true(kata.finalized, "the submit did not finalize")
+            assert.are.equal(1, marked)
+            assert.is_false(loaded)
         end)
 
         it("still finalizes when the focus hook throws, and says so at debug level", function()

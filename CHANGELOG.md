@@ -4,6 +4,33 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+### Changed
+- Signing in, signing out or submitting a kata no longer fixes the language
+  the kata list and `:CW next` start with. They read your default language
+  when one of them first needs it, so a change to it before then now applies
+  to them: the language that sign-in detects (unless `:CW lang default`
+  saved one, which sign-in leaves alone) or one that `:CW lang default`
+  sets. It does not if something else that uses the picker, such as
+  `:CW unfinished`, ran first.
+- The kata list's checkmark now follows the language the list is judging by:
+  its language filter, or your default language while it shows all
+  languages. Codewars counts completion per language, so a kata solved in
+  Python is still unsolved in Rust, but the list marked it done in every
+  language. Now only a kata solved in that language gets the bright
+  checkmark (`codewars_completed`). A kata solved only in other languages,
+  or a kata the completed list names no language for, gets an outlined
+  check in grey instead (icon `completed_other`, highlight group
+  `codewars_completed_other`; set them in `icons` and `theme` like the
+  others). The outline is a different shape, so the two marks also differ in
+  vim.ui.select (`picker.provider = "select"`, or unset without telescope
+  installed), which gets plain text.
+- `:CW next` now skips only the kata you have solved in the language it is
+  about to open, plus the ones you already have open. It skipped a kata
+  solved in any language, so one you had finished in Python was passed over
+  by `:CW next rust` too. A kata solved only in other languages, or a kata
+  the completed list names no language for, is no longer skipped for that;
+  the language, kyu and open-kata rules still apply to it.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

@@ -230,7 +230,6 @@ function Runner:handle(mode)
             kata.finalized = true
             local ok, mark_err = pcall(function()
                 require("codewars.cache.completed").mark(kata.kata_id, kata.slug, kata.lang)
-                require("codewars.picker").invalidate_completed_cache()
                 require("codewars-ui.renderer.menu").refresh_stats()
             end)
             if not ok then log.error("Failed to mark completed: " .. tostring(mark_err)) end

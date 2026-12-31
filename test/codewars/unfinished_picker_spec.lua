@@ -82,7 +82,7 @@ describe(":CW unfinished", function()
                 order[#order + 1] = "fetch"
                 completed = { { slug = "fetched", completedLanguages = { "python" } } }
                 fetched = true
-                cb(completed)
+                if cb then cb(completed) end
             end,
             mark = function() end,
             get_details = function() return details end,

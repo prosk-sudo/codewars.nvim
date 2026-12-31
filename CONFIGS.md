@@ -408,7 +408,7 @@ icons = {
 **Available keys:**
 
 - **Result:** `all_passed`, `tests_failed`, `test_passed`, `test_failed`
-- **Picker:** `completed`, `rank`
+- **Picker:** `completed`, `completed_other`, `rank`
 - **Solutions popup:** `voted` (the label you voted for)
 - **Menu:** `katas`, `stats`, `cookie`, `cache`, `exit`, `search`, `list`, `random`, `back`, `update`, `signin`, `signout`, `expand`, `recent`
 - **Leaderboard:** `leaderboard`, `leaderboard_authored`
