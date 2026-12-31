@@ -87,6 +87,11 @@ end
             assert.are.equal(0xf7df1e, raw("codewars_lang_javascript").fg)
         end)
 
+        it("give a kata solved only in other languages a dimmer checkmark than the solved one", function()
+            assert.are.equal(0x2cbe4e, raw("codewars_completed").fg)
+            assert.are.equal(0x5c6370, raw("codewars_completed_other").fg)
+        end)
+
         it("are never links", function()
             for name in pairs(vim.api.nvim_get_hl(0, {})) do
                 if name:find("^codewars_") then

@@ -9,6 +9,9 @@ local defaults = {
 
     -- Picker
     completed = "\u{f058}",
+    -- Check-circle outline. Solved, but not known to be solved in the language
+    -- the list judges by
+    completed_other = "\u{f05d}",
     rank = "●",
 
     -- Solutions popup: the label the user voted for

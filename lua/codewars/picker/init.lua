@@ -62,13 +62,21 @@ local function rank_str(rank_name)
     return string.format("%-5s", rank_name)
 end
 
-local function status_icon(slug, completed)
-    if completed_lookup.is_solved(completed, slug) then
-        local icons = require("codewars.icons").get()
-        return { icons.completed, "codewars_completed" }
-    else
+--- The mark for a kata: the bright checkmark when it is solved in `lang`, the outlined grey one
+--- when it is solved only in other languages (or in none the list knows), blank when unsolved.
+---@param slug string
+---@param completed cw.CompletedLookup
+---@param lang string? the language the list judges by
+---@return { [1]: string, [2]: string } glyph and highlight group
+local function status_icon(slug, completed, lang)
+    if not completed_lookup.is_solved(completed, slug) then
         return { " ", "codewars_normal" }
     end
+    local icons = require("codewars.icons").get()
+    if completed_lookup.solved_in(completed, slug, lang) then
+        return { icons.completed, "codewars_completed" }
+    end
+    return { icons.completed_other, "codewars_completed_other" }
 end
 
 local problemlist_utils = require("codewars.cache.problemlist_utils")
@@ -192,7 +200,7 @@ function picker._show_kata_list(items, title, completed, initial)
         Kata:new(slug, lang):mount()
     end
 
-    --- Text columns of a kata row, shared by both backends.
+    --- The columns of a kata row, shared by both backends.
     local function kata_columns(item)
         local rid = slice.rank_of(item)
         local rname = item.rank_name or (item.rank and item.rank.name) or ""
@@ -216,6 +224,7 @@ function picker._show_kata_list(items, title, completed, initial)
             rname = rname,
             hl = rank_hl_from_id(rid),
             slug = slug,
+            status = status_icon(slug, completed, judge_lang),
             warn_icon = lang_available and " " or "\u{f0205}",
             display_name = display_name,
         }
@@ -290,7 +299,7 @@ function picker._show_kata_list(items, title, completed, initial)
             value = item,
             display = function()
                 return displayer({
-                    status_icon(c.slug, completed),
+                    c.status,
                     { rank_icon(c.rid), c.hl },
                     { rank_str(c.rname), c.hl },
                     { c.warn_icon, "codewars_error" },
@@ -497,7 +506,7 @@ function picker._show_kata_list(items, title, completed, initial)
                 if item._control then return item.label end
                 local c = kata_columns(item)
                 return table.concat({
-                    status_icon(c.slug, completed)[1],
+                    c.status[1],
                     rank_icon(c.rid),
                     rank_str(c.rname),
                     c.warn_icon,

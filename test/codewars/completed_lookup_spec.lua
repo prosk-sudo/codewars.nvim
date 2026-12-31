@@ -1,4 +1,5 @@
--- cache.completed_lookup: building the lookup from the completed list, and asking whether a kata is in it.
+-- cache.completed_lookup: building the lookup from the completed list, and asking whether a kata is
+-- in it, or solved in a language.
 describe("cache.completed_lookup", function()
     local lookup_mod = require("codewars.cache.completed_lookup")
 
@@ -8,6 +9,50 @@ describe("cache.completed_lookup", function()
         { slug = "no-languages", id = "aaaaaaaaaaaaaaaaaaaaaaaa" },
         { slug = "empty-languages", id = "bbbbbbbbbbbbbbbbbbbbbbbb", completedLanguages = {} },
     }
+
+    describe("solved_in", function()
+        it("is true for a language the kata was completed in, by slug or by id", function()
+            local lookup = lookup_mod.build(items)
+            assert.is_true(lookup_mod.solved_in(lookup, "valid-braces", "python"))
+            assert.is_true(lookup_mod.solved_in(lookup, HEX, "rust"))
+        end)
+
+        it("is false for a language it was not completed in", function()
+            local lookup = lookup_mod.build(items)
+            assert.is_false(lookup_mod.solved_in(lookup, "valid-braces", "go"))
+            assert.is_false(lookup_mod.solved_in(lookup, HEX, "go"))
+        end)
+
+        it("is false for a kata that is not solved at all", function()
+            assert.is_false(lookup_mod.solved_in(lookup_mod.build(items), "never-seen", "python"))
+        end)
+
+        it("is false for every language when the entry names none", function()
+            local lookup = lookup_mod.build(items)
+            assert.is_false(lookup_mod.solved_in(lookup, "no-languages", "python"))
+            assert.is_false(lookup_mod.solved_in(lookup, "empty-languages", "python"))
+        end)
+
+        it("is false when no language is asked for", function()
+            assert.is_false(lookup_mod.solved_in(lookup_mod.build(items), "valid-braces", nil))
+        end)
+
+        it("is false when completedLanguages is not a list", function()
+            local lookup = lookup_mod.build({
+                { slug = "odd", id = "cccccccccccccccccccccccc", completedLanguages = "python" },
+            })
+            assert.is_false(lookup_mod.solved_in(lookup, "odd", "python"))
+        end)
+
+        it("joins the languages of a kata listed twice", function()
+            local lookup = lookup_mod.build({
+                { slug = "twice", id = HEX, completedLanguages = { "python" } },
+                { slug = "twice", id = HEX, completedLanguages = { "rust" } },
+            })
+            assert.is_true(lookup_mod.solved_in(lookup, "twice", "python"))
+            assert.is_true(lookup_mod.solved_in(lookup, "twice", "rust"))
+        end)
+    end)
 
     describe("is_solved", function()
         it("is true for a solved kata whatever its languages, by slug or by id", function()
@@ -43,6 +88,8 @@ describe("cache.completed_lookup", function()
         })
         assert.are.same({ rust = true }, lookup["keyed"])
         assert.are.same({ rust = true }, lookup[HEX])
+        assert.is_true(lookup_mod.solved_in(lookup, "keyed", "rust"))
+        assert.is_false(lookup_mod.solved_in(lookup, "keyed", "python"))
     end)
 
     it("does not change the items it is built from", function()

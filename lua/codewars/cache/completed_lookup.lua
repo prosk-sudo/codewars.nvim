@@ -1,6 +1,7 @@
 ---@alias cw.CompletedLookup table<string, table<string, boolean>> solved kata by slug and by id -> the languages it is solved in
 
---- What the completed list says is solved, looked up by a kata's slug or id.
+--- What the completed list says is solved, by a kata's slug or id. It is solved in a language
+--- only if its `completedLanguages` names it, as in `trainer._completed_keys`.
 ---@class cw.Cache.CompletedLookup
 local M = {}
 
@@ -28,6 +29,15 @@ end
 ---@return boolean
 function M.is_solved(lookup, key)
     return lookup[key] ~= nil
+end
+
+---@param lookup cw.CompletedLookup
+---@param key string slug or id
+---@param lang string? language slug
+---@return boolean
+function M.solved_in(lookup, key, lang)
+    local langs = lookup[key]
+    return langs ~= nil and langs[lang] == true
 end
 
 return M

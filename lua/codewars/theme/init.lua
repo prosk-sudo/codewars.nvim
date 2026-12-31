@@ -20,6 +20,8 @@ local highlights = {
     codewars_rank_blue = { fg = "#3c7ebb" },
     codewars_rank_purple = { fg = "#866cc7" },
     codewars_completed = { fg = "#2cbe4e" },
+    -- Solved, but not known to be solved in the language the list judges by
+    codewars_completed_other = { fg = "#5c6370" },
 
     -- Solution comment thread (rendered from the site's markdown-lite)
     codewars_comment_author = { fg = "#e6e6e6", bold = true },
