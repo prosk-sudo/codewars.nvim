@@ -19,7 +19,6 @@ describe("Runner submit eligibility", function()
     }
     package.loaded["codewars.api.urls"] = { finalize = "/finalize/%s/%s", base = "" }
     package.loaded["codewars.cache.completed"] = { mark = function() end }
-    package.loaded["codewars.picker"] = { invalidate_completed_cache = function() end }
     package.loaded["codewars-ui.renderer.menu"] = { refresh_stats = function() end }
     package.loaded["codewars.command"] = { focus_kata_completed = function() end }
     package.loaded["codewars-ui.popup.solutions"] = { fetch_and_show = function() end }

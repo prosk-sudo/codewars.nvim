@@ -7,13 +7,6 @@ local theme = require("codewars.theme")
 ---@class cw.Picker
 local picker = {}
 
--- Cached completed set (rebuilt per picker session)
-local _completed_set = nil
-
-function picker.invalidate_completed_cache()
-    _completed_set = nil
-end
-
 local function build_completed_set(items)
     local set = {}
     for _, item in ipairs(items) do
@@ -42,7 +35,6 @@ local function ensure_completed_items(cb, opts)
     if needs_fetch and signed_in then
         log.info("Fetching completed kata...")
         return completed_cache.update(function(fetched_items, err)
-            picker.invalidate_completed_cache()
             -- The fetched list, not the disk: a failed save may leave the old list
             -- or a damaged file there.
             vim.schedule(function() cb(fetched_items, err) end)
@@ -50,9 +42,7 @@ local function ensure_completed_items(cb, opts)
     end
     cb(items)
     if is_stale and signed_in then
-        completed_cache.update(function()
-            picker.invalidate_completed_cache()
-        end)
+        completed_cache.update()
     end
 end
 
@@ -60,8 +50,7 @@ end
 ---@param cb fun(set: table<string, boolean>)
 local function ensure_completed_set(cb)
     ensure_completed_items(function(items)
-        _completed_set = build_completed_set(items)
-        cb(_completed_set)
+        cb(build_completed_set(items))
     end)
 end
 

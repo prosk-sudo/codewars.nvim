@@ -4,6 +4,15 @@ All notable changes to codewars.nvim are documented here.
 
 ## [Unreleased]
 
+### Changed
+- Signing in, signing out or submitting a kata no longer fixes the language
+  the kata list and `:CW next` start with. They read your default language
+  when one of them first needs it, so a change to it before then now applies
+  to them: the language that sign-in detects (unless `:CW lang default`
+  saved one, which sign-in leaves alone) or one that `:CW lang default`
+  sets. It does not if something else that uses the picker, such as
+  `:CW unfinished`, ran first.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

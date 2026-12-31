@@ -33,15 +33,15 @@ describe("Cookie identity change", function()
         assert.is_nil(solutions._cache["kid/python"])
     end)
 
-    -- The review enumerated what else survived an account switch when only
-    -- the solutions cache was dropped: the completed list (Bob shown as
-    -- having solved Alice's kata, trainer dequeuing them), the per-kata
-    -- session ids (Bob's attempt run against Alice's solution id), the
-    -- detected username (menu still "Signed in as: alice"), the picker's
-    -- memoised completed set, and the remembered focus kata.
+    -- What an account switch must clear besides the solutions cache: the
+    -- completed list (Bob shown as having solved Alice's kata, trainer
+    -- dequeuing them), the per-kata session ids (Bob's attempt run against
+    -- Alice's solution id), the detected username (menu still "Signed in
+    -- as: alice"), and the remembered focus kata.
     describe("drops every identity-scoped cache", function()
         local dir = vim.fn.tempname()
         local completed, session, config, cmd
+        local real_command, real_picker, real_picker_preload
 
         before_each(function()
             vim.fn.mkdir(dir, "p")
@@ -61,6 +61,8 @@ describe("Cookie identity change", function()
             session = require("codewars.cache.session")
             config = require("codewars.config")
             cmd = require("codewars.command")
+            real_command = package.loaded["codewars.command"]
+            real_picker, real_picker_preload = package.loaded["codewars.picker"], package.preload["codewars.picker"]
 
             completed.save({ { id = "k1", slug = "k1" } })
             completed.save_details({ k1 = { rank = -8 } })
@@ -74,6 +76,8 @@ describe("Cookie identity change", function()
             for _, m in ipairs({ "codewars.cache.utils", "codewars.cache.cookie", "codewars.cache.completed", "codewars.cache.session" }) do
                 package.loaded[m] = nil
             end
+            package.loaded["codewars.command"] = real_command
+            package.loaded["codewars.picker"], package.preload["codewars.picker"] = real_picker, real_picker_preload
         end)
 
         it("on a new cookie", function()
@@ -153,11 +157,23 @@ describe("Cookie identity change", function()
         end)
 
         it("keeps going when one hook fails", function()
-            package.loaded["codewars.picker"] = { invalidate_completed_cache = function() error("boom") end }
+            local failed = 0
+            package.loaded["codewars.command"] = { forget_focus = function() failed = failed + 1; error("boom") end }
             Cookie.delete()
+            assert.are.equal(1, failed, "the failing hook did not run")
+            -- The username is reset by a hook that runs after the failing one.
             assert.are.equal("", config.user.username)
             assert.is_nil(session.get("some-kata", "python"))
+        end)
+
+        -- Loading the picker copies config.lang into its remembered language filter,
+        -- so signing in or out must not load it just to clear something.
+        it("does not load the picker", function()
+            local loaded = false
             package.loaded["codewars.picker"] = nil
+            package.preload["codewars.picker"] = function() loaded = true; return {} end
+            Cookie.identity_changed()
+            assert.is_false(loaded)
         end)
     end)
 end)

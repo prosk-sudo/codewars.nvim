@@ -228,8 +228,6 @@ function Cookie.identity_changed()
     with("codewars.cache.completed", function(m) m.clear() end)
     -- sessions/*.json hold the old account's project/solution ids.
     with("codewars.cache.session", function(m) m.clear_all() end)
-    -- The picker memoises the completed set in memory.
-    with("codewars.picker", function(m) m.invalidate_completed_cache() end)
     -- The remembered focus kata belongs to the old account's queue.
     with("codewars.command", function(m) m.forget_focus() end)
     -- Detected from the old dashboard; set() and delete() tell the menu,
